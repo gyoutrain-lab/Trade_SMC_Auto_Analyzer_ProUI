@@ -260,10 +260,11 @@ details>summary{outline:none}
 
 td.pc{cursor:pointer}td.pc:hover{outline:1px solid var(--acc);outline-offset:-1px}
 
+
 /* ===== PRO UI LAYER (design only; logic untouched) ===== */
 :root{--bg:#070a11;--panel:#0f1522;--panel2:#151d2e;--line:#1f2a40;--tx:#e3e9f5;--mut:#8493b0;--up:#2dd4a7;--dn:#ff5d73;--acc:#5b8cff;--warn:#fbbf24;--r:14px;--sh:0 8px 28px rgba(0,0,0,.35)}
 html,body{background:radial-gradient(1200px 600px at 80% -10%,rgba(91,140,255,.10),transparent 60%),radial-gradient(900px 500px at -10% 10%,rgba(45,212,167,.07),transparent 55%),var(--bg);background-attachment:fixed;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{position:sticky;top:0;z-index:120;background:rgba(10,14,23,.82);backdrop-filter:blur(14px) saturate(140%);border-bottom:1px solid var(--line);padding:10px 16px}
+header{position:relative;z-index:120;background:rgba(10,14,23,.82);backdrop-filter:blur(14px) saturate(140%);border-bottom:1px solid var(--line);padding:10px 16px}
 header h1{font-size:17px;font-weight:800;letter-spacing:.2px;display:flex;align-items:center;gap:10px}
 header h1:before{content:"";width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--acc),var(--up));box-shadow:0 0 18px rgba(91,140,255,.5)}
 header h1 span{background:linear-gradient(90deg,var(--acc),var(--up));-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -291,7 +292,7 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#26324d;border-radius:8px}
 /* quick-nav rail (desktop) */
 #qn{display:none}
-@media(min-width:1001px){#qn{display:flex;gap:6px;position:sticky;top:57px;z-index:110;padding:8px 14px;background:rgba(7,10,17,.8);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);overflow-x:auto}
+@media(min-width:1001px){#qn{display:flex;gap:6px;position:sticky;top:0;z-index:110;padding:8px 14px;background:rgba(7,10,17,.8);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);overflow-x:auto}
 #qn button{white-space:nowrap;border-radius:999px;padding:6px 14px;font-weight:600;color:var(--mut)}#qn button:hover{color:var(--tx);border-color:var(--acc)}
 #qn button.pro{background:rgba(91,140,255,.14);color:var(--acc);border-color:rgba(91,140,255,.4)}}
 /* drawer */
@@ -308,7 +309,6 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 #fab{display:none}
 @media(max-width:1000px){
  #qn{display:none}
- #hbg{display:inline-flex}
  header:not(.open) .adv{display:none!important}
  #tabs{background:rgba(12,17,28,.92);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -10px 30px rgba(0,0,0,.4)}
  #tabs button{border-radius:14px;transition:all .15s}#tabs button.on{color:#fff;background:linear-gradient(135deg,rgba(91,140,255,.35),rgba(45,212,167,.18))}
@@ -317,13 +317,34 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
  #mbar{background:rgba(7,10,17,.88);border-bottom:1px solid var(--line)}
  header{padding:8px 10px}
 }
-#hbg{display:none;align-items:center;justify-content:center;width:40px;height:40px;padding:0;font-size:20px;border-radius:12px;margin-right:2px}
-@media(min-width:1001px){#hbg{display:inline-flex}}
+#hbg{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;font-size:20px;border-radius:12px;margin-right:2px}
 #toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;z-index:500;background:var(--panel2);border:1px solid var(--acc);padding:9px 16px;border-radius:999px;font-weight:600;pointer-events:none;transition:all .25s}
 #toast.on{opacity:1;transform:translateX(-50%)}
 .pm-box{border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.7)}
 @media(max-width:700px){.pm-box{max-height:calc(100dvh - 20px)}#proModal{padding:0}.pm-box{border-radius:16px 16px 0 0;align-self:flex-end;max-height:94dvh}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ===== v3: compact mobile header, quick bar, PWA ===== */
+#qb{padding:8px 10px 2px;display:flex;flex-direction:column;gap:8px}
+#qb .qr{display:flex;gap:8px;align-items:center;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+#qb .qr::-webkit-scrollbar{display:none}#qb .sp{flex:1}
+.chip{flex:0 0 auto;min-height:36px;padding:6px 14px;border-radius:999px;font-weight:700;font-size:13px;color:var(--mut);white-space:nowrap;background:var(--panel2)}
+.chip.on{color:#fff;border-color:var(--acc);background:linear-gradient(135deg,rgba(91,140,255,.45),rgba(45,212,167,.2));box-shadow:0 0 14px rgba(91,140,255,.25)}
+.chip.pro{color:var(--acc);border-color:rgba(91,140,255,.45);background:rgba(91,140,255,.1)}
+#qb .tfs{display:flex;gap:6px}
+@media(max-width:700px){.chip{padding:6px 11px;font-size:12.5px}#qb .tfs{gap:5px}#qb .qr{gap:6px}}
+@media(min-width:1001px){#qb{flex-direction:row;align-items:center;padding:8px 14px 0;gap:14px}#qb .qr{flex:0 1 auto}}
+#net{position:fixed;top:0;left:0;right:0;z-index:600;text-align:center;font-weight:700;font-size:12.5px;padding:calc(5px + env(safe-area-inset-top)) 8px 5px;background:var(--warn);color:#201400;transform:translateY(-110%);transition:transform .25s}
+#net.on{transform:none}
+@media(max-width:1000px){
+ header h1:before{display:none}
+ header{padding:8px 10px}
+ header:not(.open)>*:not(h1):not(#hbg):not(#hdrTog):not(#sym):not(#tf):not(#go):not(#px):not(#src){display:none!important}
+ header #px{order:20;width:auto;margin-left:auto!important;font-size:16px}
+ header #src{max-width:62%}
+ #fab{display:none!important}
+ .chartwrap{height:calc(100dvh - 330px)}
+}
 
 </style>
 </head>
@@ -4013,47 +4034,75 @@ document.addEventListener('click',e=>{
 (function(){
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const click=id=>{const e=document.getElementById(id);if(e)e.click()};
-function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),1800)}
+const hap=()=>{try{navigator.vibrate&&navigator.vibrate(8)}catch(e){}};
+function toast(t,ms){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),ms||1800)}
 const go=t=>{if(typeof setTab==='function')setTab(t);document.body.dataset.tab=t};
-const jump=sel=>{const el=typeof sel==='string'?$(sel):sel;if(el)el.scrollIntoView({behavior:'smooth',block:'start'})};
+const jump=sel=>{const el=$(sel);if(el)el.scrollIntoView({behavior:'smooth',block:'start'})};
 const hdr=$('header');
-const hb=document.createElement('button');hb.id='hbg';hb.type='button';hb.setAttribute('aria-label','Menu');hb.textContent='☰';hdr.insertBefore(hb,hdr.firstChild);
-/* drawer */
-const dr=document.createElement('div');dr.id='dr';
-const items=[
-['Navigate'],
+const setVal=(el,v)=>{el.value=v;el.dispatchEvent(new Event('change',{bubbles:true}))};
+const mk=(tag,id,cls)=>{const e=document.createElement(tag);if(id)e.id=id;if(cls)e.className=cls;return e};
+document.body.appendChild(Object.assign(mk('div','toast'),{}));
+const net=mk('div','net');net.textContent='Offline: showing last saved data';document.body.appendChild(net);
+const hb=mk('button','hbg');hb.type='button';hb.setAttribute('aria-label','Menu');hb.textContent='☰';hdr.insertBefore(hb,hdr.firstChild);
+/* ---- install (PWA) ---- */
+let dip=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();dip=e;const b=$('#dr .inst');if(b)b.style.display='';setTimeout(()=>toast('Tap ☰ → Install app to add it to your home screen',3200),4000)});
+window.addEventListener('appinstalled',()=>{dip=null;toast('Installed ✓');const b=$('#dr .inst');if(b)b.style.display='none'});
+async function install(){if(!dip){toast('Use browser menu → Add to Home screen',2800);return}dip.prompt();try{await dip.userChoice}catch(e){}dip=null}
+/* ---- share ---- */
+async function share(){const t=($('#mbL')?$('#mbL').textContent:'SMC')+' '+($('#px')?$('#px').textContent:'');const d={title:'SMC Auto Analyzer',text:t.trim(),url:location.href.split('#')[0]};
+ if(navigator.share){try{await navigator.share(d)}catch(e){}}else{try{await navigator.clipboard.writeText(d.text+' '+d.url);toast('Copied to clipboard')}catch(e){toast('Sharing not supported')}}}
+/* ---- drawer ---- */
+const dr=mk('div','dr');
+const items=[['Navigate'],
 ['📈','Chart & Layers',()=>go('chart'),'chart'],['🎯','Signal · CRT · Bollinger',()=>go('sig'),'sig'],['🧭','Signal Journey',()=>go('jr'),'jr'],['🛠','Desks · Metals · Swing',()=>go('desk'),'desk'],['🔎','SMC Screener',()=>go('scr'),'scr'],['☰','More · Risk · Log',()=>go('more'),'more'],
-['Pro Analysis'],
-['📋','Pro Scalping',()=>click('proBtnS')],['📋','Pro Swing',()=>click('proBtnW')],['⚡','Analyze now',()=>{click('go');toast('Analyzing…')}],
-['Tools'],
-['⚙','Settings & data source',()=>{hdr.classList.add('open');window.scrollTo({top:0,behavior:'smooth'})}],['🌐','Network check',()=>click('netChk')],['🔔','Toggle alerts',()=>{const a=$('#alerts');a.click();toast('Alerts '+(a.checked?'ON':'OFF'))}],['🔄','Toggle auto-refresh',()=>{const a=$('#auto');a.click();toast('Auto-refresh '+(a.checked?'ON':'OFF'))}],['📂','Load CSV',()=>$('#csv').click()]
-];
+['Pro Analysis'],['📋','Pro Scalping',()=>click('proBtnS')],['📋','Pro Swing',()=>click('proBtnW')],['⚡','Analyze now',()=>{click('go');toast('Analyzing…')}],
+['App'],['📲','Install app',install,'','inst'],['📤','Share current signal',share],['⚙','Settings & data source',()=>{hdr.classList.add('open');window.scrollTo({top:0,behavior:'smooth'})}],['🌐','Network check',()=>click('netChk')],['🔔','Toggle alerts',()=>{const a=$('#alerts');a.click();toast('Alerts '+(a.checked?'ON':'OFF'))}],['🔄','Toggle auto-refresh',()=>{const a=$('#auto');a.click();toast('Auto-refresh '+(a.checked?'ON':'OFF'))}],['📂','Load CSV',()=>$('#csv').click()]];
 dr.innerHTML='<div class="bk"></div><div class="pn"><div class="hd">SMC Auto Analyzer</div></div>';
 const pn=dr.querySelector('.pn');
-items.forEach(it=>{if(it.length===1){const h=document.createElement('h4');h.textContent=it[0];pn.appendChild(h);return}
-const b=document.createElement('button');b.type='button';b.className='it';b.dataset.t=it[3]||'';b.innerHTML='<i>'+it[0]+'</i>'+it[1];
+items.forEach(it=>{if(it.length===1){const h=mk('h4');h.textContent=it[0];pn.appendChild(h);return}
+const b=mk('button',null,'it'+(it[4]?' '+it[4]:''));b.type='button';b.dataset.t=it[3]||'';b.innerHTML='<i>'+it[0]+'</i>'+it[1];if(it[4])b.style.display='none';
 b.onclick=()=>{close();it[2]()};pn.appendChild(b)});
 document.body.appendChild(dr);
 const open=()=>{dr.classList.add('on');sync()},close=()=>dr.classList.remove('on');
 hb.onclick=open;dr.querySelector('.bk').onclick=close;
 document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
 function sync(){$$('#dr .it').forEach(b=>b.classList.toggle('on',!!b.dataset.t&&b.dataset.t===document.body.dataset.tab))}
-/* swipe to close */
-let sx=null;pn.addEventListener('touchstart',e=>sx=e.touches[0].clientX,{passive:true});pn.addEventListener('touchend',e=>{if(sx!=null&&e.changedTouches[0].clientX-sx<-60)close();sx=null});
-/* desktop quick-nav: scrolls to the original sections */
-const qn=document.createElement('div');qn.id='qn';
-[['📈 Chart',()=>jump('.chartbox')],['🎯 Signal',()=>jump('#sigCard')],['🧬 CRT / BB',()=>jump('#crtc')],['🧭 Journey',()=>jump('#jrOut')],['🔎 Screener',()=>jump('#tbl')],['🛠 Desks',()=>jump('#swOut')],['⚖ Risk',()=>jump('#riskOut')],['📋 Pro Scalping',()=>click('proBtnS'),1],['📋 Pro Swing',()=>click('proBtnW'),1]]
-.forEach(([t,f,p])=>{const b=document.createElement('button');b.type='button';b.textContent=t;if(p)b.className='pro';b.onclick=f;qn.appendChild(b)});
-hdr.after(qn);
-/* FAB + toast */
-const fab=document.createElement('button');fab.id='fab';fab.type='button';fab.setAttribute('aria-label','Analyze');fab.textContent='⚡';fab.onclick=()=>{click('go');toast('Analyzing…')};document.body.appendChild(fab);
-const t=document.createElement('div');t.id='toast';document.body.appendChild(t);
-/* collapsible cards */
-$$('.card>h3').forEach(h=>{h.classList.add('cl');h.onclick=()=>h.parentElement.classList.toggle('col')});
-/* keep drawer highlight synced */
+let dx=null;pn.addEventListener('touchstart',e=>dx=e.touches[0].clientX,{passive:true});pn.addEventListener('touchend',e=>{if(dx!=null&&e.changedTouches[0].clientX-dx<-60)close();dx=null});
 new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['data-tab']});
-/* installable PWA hint */
-if('serviceWorker' in navigator){}
+/* ---- desktop quick-nav ---- */
+const qn=mk('div','qn');
+[['📈 Chart',()=>jump('.chartbox')],['🎯 Signal',()=>jump('#sigCard')],['🧬 CRT / BB',()=>jump('#crtc')],['🧭 Journey',()=>jump('#jrOut')],['🔎 Screener',()=>jump('#tbl')],['🛠 Desks',()=>jump('#swOut')],['⚖ Risk',()=>jump('#riskOut')]]
+.forEach(([t,f])=>{const b=mk('button');b.type='button';b.textContent=t;b.onclick=f;qn.appendChild(b)});
+hdr.after(qn);
+/* ---- quick bar: symbol + timeframe chips + Pro buttons (drives the original controls) ---- */
+const SYMS=['XAU/USD','XAG/USD','BTC/USD','ETH/USD','EUR/USD','GBP/USD','USD/JPY','NVDA','SPY'];
+const TFS=[['1m','1m'],['5m','5m'],['15m','15m'],['1h','1H'],['4h','4H'],['1d','1D']];
+const qb=mk('div','qb');qb.innerHTML='<div class="qr" id="qs"></div><div class="qr"><div class="tfs" id="qt"></div><span class="sp"></span></div>';
+SYMS.forEach(s=>{const b=mk('button',null,'chip');b.type='button';b.dataset.s=s;b.textContent=s.replace('/USD','').replace('/','/');b.onclick=()=>{setVal($('#sym'),s);click('go');paint()};qb.querySelector('#qs').appendChild(b)});
+TFS.forEach(([v,l])=>{const b=mk('button',null,'chip');b.type='button';b.dataset.f=v;b.textContent=l;b.onclick=()=>{setVal($('#tf'),v);paint()};qb.querySelector('#qt').appendChild(b)});
+[['📋 Scalp','proBtnS'],['📋 Swing','proBtnW']].forEach(([t,id])=>{const b=mk('button',null,'chip pro');b.type='button';b.textContent=t;b.onclick=()=>click(id);qb.querySelector('.qr:last-child').appendChild(b)});
+(qn.parentNode||hdr.parentNode).insertBefore(qb,qn.nextSibling);
+function paint(){const s=($('#sym').value||'').toUpperCase(),f=$('#tf').value;$$('#qb [data-s]').forEach(b=>b.classList.toggle('on',b.dataset.s===s));$$('#qb [data-f]').forEach(b=>b.classList.toggle('on',b.dataset.f===f));const a=$('#qs .on'),r=$('#qs');if(a&&r){const t=r.scrollLeft+a.getBoundingClientRect().left-r.getBoundingClientRect().left-(r.clientWidth-a.offsetWidth)/2;if(Math.abs(r.scrollLeft-t)>40)r.scrollLeft=t}}
+$('#sym').addEventListener('input',paint);$('#tf').addEventListener('change',paint);setInterval(paint,2500);paint();
+/* ---- collapsible cards ---- */
+$$('.card>h3').forEach(h=>{h.classList.add('cl');h.onclick=()=>h.parentElement.classList.toggle('col')});
+/* ---- haptics ---- */
+document.addEventListener('click',e=>{if(e.target.closest('button'))hap()},true);
+/* ---- swipe between tabs (mobile; never on chart canvas, tables or inputs) ---- */
+const ORDER=['chart','sig','jr','desk','scr','more'];let sw=null;
+document.addEventListener('touchstart',e=>{const t=e.target;if(innerWidth>1000||t.closest('#cv,.chartwrap,.zm,#proModal,#dr,table,input,select,textarea,.layers,.qr')){sw=null;return}sw={x:e.touches[0].clientX,y:e.touches[0].clientY}},{passive:true});
+document.addEventListener('touchend',e=>{if(!sw)return;const dx=e.changedTouches[0].clientX-sw.x,dy=e.changedTouches[0].clientY-sw.y;sw=null;
+ if(Math.abs(dx)<80||Math.abs(dy)>45||Math.abs(dx)<Math.abs(dy)*2)return;const i=ORDER.indexOf(document.body.dataset.tab);if(i<0)return;const n=ORDER[i+(dx<0?1:-1)];if(n){go(n);hap()}},{passive:true});
+/* ---- online / offline ---- */
+const on=()=>net.classList.toggle('on',!navigator.onLine);addEventListener('online',()=>{on();toast('Back online')});addEventListener('offline',on);on();
+/* ---- deep links from Android shortcuts: #scalp #swing #scr #sig ---- */
+function deep(){const h=(location.hash||'').slice(1);if(!h)return;setTimeout(()=>{if(h==='scalp')click('proBtnS');else if(h==='swing')click('proBtnW');else if(ORDER.includes(h))go(h)},1200)}deep();
+/* ---- service worker ---- */
+if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){navigator.serviceWorker.register('sw.js').then(r=>{r.addEventListener('updatefound',()=>{const w=r.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)toast('New version ready: reload to update',4000)})})}).catch(()=>{})}
+/* ---- desktop: mouse wheel scrolls the page; Ctrl/Cmd + wheel zooms the chart (original code hijacked every wheel event) ---- */
+(function(){const w=document.querySelector('.chartwrap');if(!w)return;let told=0;
+ w.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey)return;e.stopPropagation();if(!told&&innerWidth>1000){told=1;toast('Scroll = page · Ctrl + scroll = zoom chart (or use + / − buttons)',3200)}},{capture:true,passive:true});})();
 })();
 
 </script>
