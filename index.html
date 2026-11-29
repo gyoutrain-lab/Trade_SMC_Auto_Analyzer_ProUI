@@ -332,6 +332,8 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 .chip.on{color:#fff;border-color:var(--acc);background:linear-gradient(135deg,rgba(91,140,255,.45),rgba(45,212,167,.2));box-shadow:0 0 14px rgba(91,140,255,.25)}
 .chip.pro{color:var(--acc);border-color:rgba(91,140,255,.45);background:rgba(91,140,255,.1)}
 #qb .tfs{display:flex;gap:6px}
+#wz.on{background:linear-gradient(135deg,#5b8cff,#2dd4a7);color:#fff;border-color:transparent}
+@media(max-width:1000px){#wz{display:none}}
 @media(max-width:700px){.chip{padding:6px 11px;font-size:12.5px}#qb .tfs{gap:5px}#qb .qr{gap:6px}}
 @media(min-width:1001px){#qb{flex-direction:row;align-items:center;padding:8px 14px 0;gap:14px}#qb .qr{flex:0 1 auto}}
 #net{position:fixed;top:0;left:0;right:0;z-index:600;text-align:center;font-weight:700;font-size:12.5px;padding:calc(5px + env(safe-area-inset-top)) 8px 5px;background:var(--warn);color:#201400;transform:translateY(-110%);transition:transform .25s}
@@ -4100,9 +4102,14 @@ const on=()=>net.classList.toggle('on',!navigator.onLine);addEventListener('onli
 function deep(){const h=(location.hash||'').slice(1);if(!h)return;setTimeout(()=>{if(h==='scalp')click('proBtnS');else if(h==='swing')click('proBtnW');else if(ORDER.includes(h))go(h)},1200)}deep();
 /* ---- service worker ---- */
 if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){navigator.serviceWorker.register('sw.js').then(r=>{r.addEventListener('updatefound',()=>{const w=r.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)toast('New version ready: reload to update',4000)})})}).catch(()=>{})}
-/* ---- desktop: mouse wheel scrolls the page; Ctrl/Cmd + wheel zooms the chart (original code hijacked every wheel event) ---- */
-(function(){const w=document.querySelector('.chartwrap');if(!w)return;let told=0;
- w.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey)return;e.stopPropagation();if(!told&&innerWidth>1000){told=1;toast('Scroll = page · Ctrl + scroll = zoom chart (or use + / − buttons)',3200)}},{capture:true,passive:true});})();
+/* ---- desktop wheel mode: page scroll (default) or chart zoom, toggled by the 🖱 button; Ctrl/Cmd+wheel always zooms ---- */
+(function(){const w=document.querySelector('.chartwrap'),zc=document.getElementById('zctl');if(!w)return;
+ let wz=true;try{const v=localStorage.getItem('smcWheelZoom2');if(v)wz=v==='1'}catch(e){}
+ const btn=document.createElement('button');btn.id='wz';btn.type='button';btn.textContent='🖱';
+ const pt=()=>{btn.classList.toggle('on',wz);btn.setAttribute('aria-pressed',wz);btn.title=wz?'Wheel zooms the chart. Hold Alt + wheel to scroll the page. Click to switch to page-scroll mode':'Wheel scrolls the page. Ctrl + wheel zooms. Click to switch to wheel-zoom mode'};
+ btn.onclick=()=>{wz=!wz;try{localStorage.setItem('smcWheelZoom2',wz?'1':'0')}catch(e){}pt();toast(wz?'Wheel = zoom chart · Alt + wheel = scroll page':'Wheel = scroll page · Ctrl + wheel = zoom chart',2600)};
+ if(zc)zc.appendChild(btn);pt();
+ w.addEventListener('wheel',e=>{const stop=wz?e.altKey:!(e.ctrlKey||e.metaKey);if(stop)e.stopPropagation()},{capture:true,passive:true});})();
 })();
 
 </script>
