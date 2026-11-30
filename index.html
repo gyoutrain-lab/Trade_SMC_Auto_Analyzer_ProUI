@@ -2719,7 +2719,7 @@ function lvBanner(E){
   return`<div class="ckh">${hd} · ${esc(E.sym)} ${fmt(E.px,E.sym)}</div>`+one('scalp')+one('swing');
 }
 function lvRender(E,rows){
-  const sym=E.sym,al=E.al,s=lvState(E);PRO.cur=E.pro||null;S.alCache=S.alCache||{};S.alCache[sym]={al,t:Date.now(),state:s,last:lvLast(E),live:s==='live'};
+  const sym=E.sym,al=E.al,s=lvState(E);{const act=String((PRO.open&&PRO.sym)?PRO.sym:(S.sym||'')).toUpperCase();if(String(sym).toUpperCase()===act)PRO.cur=E.pro||null}S.alCache=S.alCache||{};S.alCache[sym]={al,t:Date.now(),state:s,last:lvLast(E),live:s==='live'};
   document.querySelectorAll('td[data-alc]').forEach(td=>{if(td.getAttribute('data-alc')===sym){const inner=bbAlignInner(sym);if(inner!==td._h){td._h=inner;td.innerHTML=inner}}});
   const tfS=$('#scStyle')?$('#scStyle').value:'',xs=E.rows[tfS];
   if(xs){const hp=bbHeadParts(xs),pp=bbPlanParts(xs,sym);
@@ -3008,7 +3008,7 @@ function proSwing(by,sym){
 /* ---------- agregasi + sel tabel ---------- */
 function proDesk(rows,sym){
   const by={};rows.forEach(x=>{if(x&&x.tf)by[x.tf]=x});
-  const P={by,scalp:{},scalpList:[],swing:null,bestScalp:null};
+  const P={sym:String(sym||'').toUpperCase(),by,scalp:{},scalpList:[],swing:null,bestScalp:null};
   PRO.scalp.forEach(t=>{const x=by[t];if(!x)return;let R=null;try{R=proScalp(x,by)}catch(e){R=null}if(R){P.scalp[t]=R;P.scalpList.push(R)}});
   try{P.swing=proSwing(by,sym)}catch(e){P.swing=null}
   const en=P.scalpList.filter(r=>r.state==='ENTRY'&&r.plan).sort((a,b)=>a.plan.risk-b.plan.risk);
@@ -3325,6 +3325,7 @@ function proModalEnsure(){
 function proClose(){const m=document.getElementById('proModal');if(m)m.classList.remove('on');PRO.open=null}
 function proModalRender(){
   const m=document.getElementById('proModal');if(!m||!m.classList.contains('on'))return;
+  try{if(PRO.cur&&PRO.cur.sym&&PRO.sym&&PRO.cur.sym!==String(PRO.sym).toUpperCase()){const E0=LVS[String(PRO.sym).toUpperCase()];PRO.cur=(E0&&E0.ready&&E0.pro&&E0.pro.sym===String(PRO.sym).toUpperCase())?E0.pro:null}}catch(e){}
   const B=document.getElementById('pmB'),P=PRO.cur;
   document.getElementById('pmT').textContent=`${PRO.sym||''} · Rekomendasi ${PRO.open==='swing'?'Pro Swing':'Pro Scalping'}`;
   m.querySelectorAll('[data-pm]').forEach(b=>b.classList.toggle('act',b.getAttribute('data-pm')===PRO.open));
@@ -3717,7 +3718,7 @@ function zmZones(by,tfs,dir,poi,from){
 }
 /* ---- rekomendasi → level, zona, kotak RR, checklist ---- */
 function zmRec(P,style){
-  const sym=PRO.sym,f=v=>fmt(v,sym),by=P.by,tfs=zmAvail(P,style),Z=ZMS[style];
+  const sym=P.sym||PRO.sym,f=v=>fmt(v,sym),by=P.by,tfs=zmAvail(P,style),Z=ZMS[style];
   const rec={style,dir:0,head:'',cls:'',sub:'',lv:[],zn:[],ck:[],box:null,rng:null,s3:null,ev:null,tfs,exec:null,M:null};
   const lv=(p,lab,col,dash,only)=>{if(p!=null&&isFinite(p))rec.lv.push({p,lab,col,dash:dash||[],only:only||null})};
   const rr=(p,e,k)=>(Math.abs(p-e)/k).toFixed(1)+'R';
@@ -3786,7 +3787,7 @@ function zmRec(P,style){
   /* searah = eksekusi */
   const dd=tfs.map(t=>({t,d:proDir(by[t])}));
   if(rec.dir){const ag=dd.filter(q=>q.d===rec.dir).length;rec.ck.push({n:rec.ck.length+1,tf:'SEARAH = EKSEKUSI',t:'semakin banyak TF searah, semakin kuat',ok:dd.some(q=>q.t==='1h'&&q.d&&q.d!==rec.dir)?false:ag===dd.length?true:ag>=Math.ceil(dd.length/2)?null:false,txt:`${ag}/${dd.length} TF searah ${proNm(rec.dir)} → `+dd.map(q=>zmTn(q.t)+' '+(q.d?proAr(q.d):'≈')).join(' · ')})}
-  {const w=[],sf=[],f2=v=>fmt(v,PRO.sym),pp2=proPP(PRO.sym),dr=rec.dir,h1=by['1h'],h1d=h1?proDir(h1):0,xe=rec.exec&&by[rec.exec];
+  {const w=[],sf=[],f2=v=>fmt(v,P.sym||PRO.sym),pp2=proPP(P.sym||PRO.sym),dr=rec.dir,h1=by['1h'],h1d=h1?proDir(h1):0,xe=rec.exec&&by[rec.exec];
   if(dr&&style==='scalp'&&h1d&&h1d!==dr)w.push(`H1 ${proAr(h1d)} melawan ${proNm(dr)}`);
   if(dr&&rec.M&&rec.M.dir&&rec.M.dir!==dr)w.push(`3-Step ${proNm(rec.M.dir)} berlawanan dgn skenario ${proNm(dr)}`);
   if(rec.blk)w.push(`TP1 menabrak ${dr>0?'SUPPLY':'DEMAND'} ${rec.blk.k} ${f2(rec.blk.bot)}–${f2(rec.blk.top)}`);
@@ -3996,7 +3997,7 @@ function zmHeadHTML(rec,style){
   return`<div class="vd ${rec.cls||''}" style="text-align:left">ZOOM-OUT MTF · ${style==='swing'?'PRO SWING':'PRO SCALPING'} · ${esc(rec.head||'–')}<small>${esc(rec.sub||'')}</small></div>`;
 }
 function zmRedraw(root,P,style,rec){
-  const tfs=rec.tfs,hv=ZM.hv,f=v=>fmt(v,PRO.sym);
+  const tfs=rec.tfs,hv=ZM.hv,f=v=>fmt(v,(P&&P.sym)||PRO.sym);
   root.querySelectorAll('canvas.zm-c').forEach(cv=>{
     const t=cv.getAttribute('data-c'),x=P.by[t];if(!x)return;const hx=tfs.indexOf(t)>0?P.by[tfs[tfs.indexOf(t)-1]]:null;
     try{zmDraw(cv,x,t,hx,rec,style)}catch(e){const g=cv.getContext('2d');g.fillStyle='#ef5350';g.font='11px system-ui';g.fillText('chart error: '+e.message,8,18)}
