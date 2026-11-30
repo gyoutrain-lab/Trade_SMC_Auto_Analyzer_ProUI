@@ -360,12 +360,24 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 #lv[data-st=off]{color:var(--mut)}
 @keyframes lvp{0%{box-shadow:0 0 0 0 rgba(45,212,167,.7)}100%{box-shadow:0 0 0 9px rgba(45,212,167,0)}}
 @media(max-width:1000px){#lv{order:19}#lv small{display:none}}
+#mtBtn{white-space:nowrap}
+#mtDlg{background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:14px;padding:0;width:min(660px,94vw);max-height:92vh}
+#mtDlg::backdrop{background:rgba(0,0,0,.65)}
+.mtw{padding:14px 16px;overflow:auto;max-height:92vh;line-height:1.55}
+.mth{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;font-size:15px}
+.mts{padding-left:20px;margin:10px 0}.mts>li{margin:0 0 14px}.mts li>div{margin:4px 0}
+.mtw code{background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:1px 6px;font:12px ui-monospace,Consolas,monospace;user-select:all}
+.mtw a{color:var(--acc)}.mtw label{display:block;margin-top:8px;font-weight:600}
+.mtw input[type=text],.mtw input[type=password],.mtw select{width:100%;box-sizing:border-box;margin:3px 0 6px}
+.mtw button[data-cp],#mtFill{padding:2px 8px;min-height:0;font-size:12px}
+.mtb{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.mtn{color:var(--mut);font-weight:400;font-size:12px}
+#mtRes{margin-top:10px}#mtRes>div{margin:5px 0}.mtok{color:var(--up)}.mtbad{color:var(--warn)}
 </style>
 </head>
 <body>
 <header>
-  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r12 · Pro UI</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button>
-  <input id="key" type="password" placeholder="Optional: Twelve Data key (backup only; every symbol runs keyless)" title="Stored only in this browser"><button id="testKey">Test key</button><button id="netChk">Network check</button><select id="dsrc" class="adv" title="Where candles come from"><option value="auto">Source: Smart (MT5 Bridge if set, Twelve Data for FX/stocks if key, Binance for gold/crypto)</option><option value="td">Source: Twelve Data first (uses credits)</option><option value="mt5">Source: MT5 Bridge only (EA lokal, tanpa fallback)</option><option value="free">Source: free feeds only</option></select><input id="kfp" class="adv" type="text" placeholder="Optional: feed Worker URL (Kraken/Yahoo relay)" title="Your own Cloudflare Worker, see feed-proxy.js" style="width:210px"><input id="mtu" class="adv" type="text" placeholder="MT5 Bridge URL (mis. http://127.0.0.1:8765)" title="Alamat mt5-bridge.js. Kosong = MT5 tidak dipakai" style="width:230px"><input id="mtk" class="adv" type="password" placeholder="Read key (hanya mode LAN/HP)" title="Kunci baca dari konsol bridge. Tidak perlu di localhost" style="width:150px"><input id="mtm" class="adv" type="text" placeholder="Map simbol: XAU/USD=GOLD,..." title="Opsional: nama simbol broker yang tidak standar" style="width:190px"><span id="mtst" class="badge" hidden></span><input id="tdp" type="text" placeholder="Optional: proxy URL (if Twelve Data is blocked)" title="Your own Cloudflare Worker URL; leave empty normally" style="width:190px">
+  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r12 · Pro UI</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
+  <input id="key" type="password" placeholder="Optional: Twelve Data key (backup only; every symbol runs keyless)" title="Stored only in this browser"><button id="testKey">Test key</button><button id="netChk">Network check</button><select id="dsrc" class="adv" title="Where candles come from"><option value="auto">Source: Smart (MT5 Bridge if set, Twelve Data for FX/stocks if key, Binance for gold/crypto)</option><option value="td">Source: Twelve Data first (uses credits)</option><option value="mt5">Source: MT5 Bridge only (EA lokal, tanpa fallback)</option><option value="free">Source: free feeds only</option></select><input id="kfp" class="adv" type="text" placeholder="Optional: feed Worker URL (Kraken/Yahoo relay)" title="Your own Cloudflare Worker, see feed-proxy.js" style="width:210px"><input id="tdp" type="text" placeholder="Optional: proxy URL (if Twelve Data is blocked)" title="Your own Cloudflare Worker URL; leave empty normally" style="width:190px">
   <input id="sym" type="text" value="XAU/USD" list="symlist" title="Twelve Data symbol">
   <datalist id="symlist"><option>XAU/USD<option>XAG/USD<option>EUR/USD<option>GBP/USD<option>USD/JPY<option>AUD/USD<option>SPY<option>QQQ<option>GLD<option>AAPL<option>NVDA<option>BTC/USD<option>ETH/USD<option>GBP/JPY<option>EUR/JPY<option>USD/CAD<option>IWM<option>MSFT<option>TSLA</datalist>
   <select id="tf"><option value="1s">1s Tick</option><option value="5s">5s Tick</option><option value="15s">15s Tick</option><option value="30s">30s Tick</option><option value="1m">1m Scalp</option><option value="5m">5m Scalp</option><option value="15m">15m Intraday</option><option value="1h" selected>1h Day</option><option value="4h">4h Swing</option><option value="1d">1D Position</option></select>
@@ -377,6 +389,37 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
   <span class="badge" id="src">–</span>
   <span id="px" style="margin-left:auto;font-weight:700;font-size:15px"></span>
 </header>
+<dialog id="mtDlg"><div class="mtw">
+<div class="mth"><b>🔌 Hubungkan MetaTrader 5 (data harga saja)</b><button type="button" id="mtX">✕</button></div>
+<div class="mtn">EA hanya mengirim harga. Tidak membuka/mengubah/menutup order dan tidak membaca saldo atau akun. Kerjakan berurutan; semua di PC tempat MT5 berjalan.</div>
+<ol class="mts">
+<li><b>Jalankan bridge di PC</b>
+<div>a. Pasang <b>Node.js LTS</b> dari <a href="https://nodejs.org" target="_blank" rel="noopener">nodejs.org</a> (sekali saja, Next sampai selesai).</div>
+<div>b. Buat folder, mis. <code>C:\smc</code>. Unduh <a href="https://github.com/gyoutrain-lab/Trade_SMC_Auto_Analyzer_ProUI/blob/main/mt5-bridge.js" target="_blank" rel="noopener">mt5-bridge.js</a> ke folder itu (di halaman GitHub klik ikon <i>Download raw file</i>).</div>
+<div>c. Buka folder tadi, klik kolom alamat Explorer, ketik <code>cmd</code>, Enter. Di jendela hitam ketik <code>node mt5-bridge.js</code> <button type="button" data-cp="node mt5-bridge.js">Salin</button> lalu Enter.</div>
+<div>d. Jendela menampilkan <b>Kunci EA (BridgeKey)</b>: salin untuk langkah 4. <b>Jangan tutup jendela ini</b> selama dipakai.</div></li>
+<li><b>Pasang EA di MT5</b>
+<div>a. MT5: <b>File → Open Data Folder → MQL5 → Experts</b>. Unduh <a href="https://github.com/gyoutrain-lab/Trade_SMC_Auto_Analyzer_ProUI/blob/main/SMC_Bridge.mq5" target="_blank" rel="noopener">SMC_Bridge.mq5</a> ke folder itu.</div>
+<div>b. Tekan <b>F4</b> (MetaEditor) → File → Open → <code>SMC_Bridge.mq5</code> → tekan <b>F7</b>. Harus muncul <i>0 errors</i>.</div></li>
+<li><b>Izinkan WebRequest</b>
+<div>MT5: <b>Tools → Options → Expert Advisors</b> → centang <i>Allow WebRequest for listed URL</i> → klik <i>Add new URL</i> → tempel <code>http://127.0.0.1:8765</code> <button type="button" data-cp="http://127.0.0.1:8765">Salin</button> → OK. Pastikan tombol <b>Algo Trading</b> di toolbar hijau (EA ini tidak trading, hanya perlu aktif untuk mengirim data).</div></li>
+<li><b>Tempel EA ke chart</b>
+<div>Navigator (Ctrl+N) → Expert Advisors → seret <b>SMC_Bridge</b> ke chart mana saja. Tab <b>Inputs</b>: <code>BridgeKey</code> = kunci dari langkah 1d; <code>SymbolList</code> = nama simbol <b>persis</b> seperti kolom Symbol di Market Watch (Ctrl+M), mis. <code>XAUUSDm,EURUSDm</code>. Tab <b>Common</b>: centang <i>Allow Algo Trading</i> → OK. Pojok chart harus menampilkan <code>SMC_Bridge | n simbol | OK …</code>.</div></li>
+<li><b>Isi di sini lalu tes</b>
+<label>MT5 Bridge URL <button type="button" id="mtFill">Isi otomatis (PC ini)</button></label>
+<input id="mtu" type="text" placeholder="http://127.0.0.1:8765" autocomplete="off" spellcheck="false">
+<label>Read key <span class="mtn">(kosongkan jika bridge di PC yang sama dengan browser)</span></label>
+<input id="mtk" type="password" placeholder="hanya untuk akses dari HP/LAN" autocomplete="off">
+<label>Map simbol <span class="mtn">(opsional; hanya jika nama broker tidak terdeteksi otomatis)</span></label>
+<input id="mtm" type="text" placeholder="XAU/USD=GOLD,EUR/USD=EURUSDm" autocomplete="off" spellcheck="false">
+<label>Mode</label>
+<select id="mtmode"><option value="auto">Smart: MT5 dulu, otomatis pindah ke feed lain bila gagal</option><option value="mt5">MT5 saja (tanpa fallback)</option><option value="free">Jangan pakai MT5 (feed gratis)</option></select>
+<div class="mtb"><button type="button" id="mtTest">Tes koneksi</button><button type="button" id="mtSave" class="primary">Simpan &amp; pakai</button></div>
+<div id="mtRes" aria-live="polite"></div></li>
+</ol>
+<details><summary><b>Dari HP lewat Wi-Fi</b></summary>
+<div>Di PC jalankan <code>set HOST=0.0.0.0&amp;&amp;node mt5-bridge.js</code> (Windows cmd). Konsol mencetak alamat seperti <code>http://192.168.x.x:8765/?k=...</code>. Buka alamat itu di browser HP (satu Wi-Fi): URL dan key terisi otomatis. Jangan buka aplikasi dari GitHub Pages untuk mode ini (https tidak boleh memanggil http di LAN). Izinkan Node.js di Windows Firewall bila diminta. Mode ini tidak bisa dipasang sebagai PWA.</div></details>
+</div></dialog>
 <div id="mbar"><span id="mbL">–</span><span id="mbR"></span></div>
 <main>
 <section>
@@ -1822,9 +1865,33 @@ $('#key').value=store('tdkey')||'';keyReset();$('#dsrc').value=store('dsrc')||'a
  if(k&&/^https?:$/.test(location.protocol)){store('mtu',location.origin);store('mtk',k);try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}}
  $('#mtu').value=store('mtu')||'';$('#mtk').value=store('mtk')||'';$('#mtm').value=store('mtm')||'';
  const ch=()=>{store('mtu',MT.base());store('mtk',MT.key());store('mtm',$('#mtm').value.trim());MT.off=0;MT.err='';MT.list=null;cache.clear();S.lastKey=null;if(S.scan)S.scan=[];MT.conn();MT.badge();load(true)};
- ['#mtu','#mtk','#mtm'].forEach(s=>$(s).addEventListener('change',ch));
+ MT.save=ch;
  $('#dsrc').addEventListener('change',()=>{MT.off=0;MT.err='';MT.conn();MT.badge()});
  MT.conn();MT.badge()})();
+(()=>{const dlg=$('#mtDlg'),res=$('#mtRes'),md=$('#mtmode'),ok=t=>'<div class="mtok">✔ '+t+'</div>',bad=t=>'<div class="mtbad">✖ '+t+'</div>';
+ const load0=()=>{$('#mtu').value=store('mtu')||'';$('#mtk').value=store('mtk')||'';$('#mtm').value=store('mtm')||'';const d=$('#dsrc').value;md.value=d==='mt5'?'mt5':d==='auto'?'auto':'free';md.dataset.init=md.value;res.innerHTML=''};
+ MT.open=()=>{load0();if(!dlg.open)dlg.showModal()};
+ $('#mtBtn').addEventListener('click',MT.open);$('#mtX').addEventListener('click',()=>dlg.close());
+ $('#mtFill').addEventListener('click',()=>{$('#mtu').value='http://127.0.0.1:8765'});
+ dlg.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-cp]');if(b){try{navigator.clipboard.writeText(b.dataset.cp);toast('Disalin')}catch(x){}}});
+ async function test(){const U=MT.base();if(!U){res.innerHTML=bad('Isi <b>MT5 Bridge URL</b> dulu (klik "Isi otomatis").');return}
+  res.textContent='Menguji…';MT.list=null;MT.off=0;const o=[];
+  try{const h=await MT.j('/health'),s=await MT.j('/symbols'),L=MT.list=s.symbols||[];MT.at=Date.now();
+   o.push(ok('Bridge terhubung ('+esc(U)+')'));
+   if(!L.length||h.ingestAgeMs==null)o.push(bad('Bridge jalan, tetapi <b>EA belum mengirim data</b>. Cek langkah 3 dan 4: URL sudah ada di daftar WebRequest, BridgeKey cocok, dan pojok chart MT5 menampilkan "OK". Lihat juga tab <i>Experts</i> di MT5.'));
+   else{o.push(ok(L.length+' simbol dari MT5'));if(h.ingestAgeMs>15000)o.push(bad('Data terakhir dari EA '+Math.round(h.ingestAgeMs/1000)+' dtk lalu (pasar tutup atau EA berhenti).'))}
+   if(h.clockSkewMs!=null&&Math.abs(h.clockSkewMs)>3e5)o.push(bad('Jam PC dan waktu tick beda '+Math.round(h.clockSkewMs/6e4)+' menit. Cek zona waktu dan jam Windows, candle bisa bergeser.'));
+   if(L.length){const nm=[...document.querySelectorAll('#symlist option')].map(x=>x.value||x.textContent).filter(Boolean),hit=[];
+    for(const n of nm){try{const e=await MT.res(n);if(e)hit.push(n+' → '+e.s)}catch(x){}}
+    o.push('<div>Cocok otomatis: '+(hit.length?hit.map(esc).join(', '):'<i>belum ada</i>, isi kolom Map simbol')+'</div>');
+    o.push('<div class="mtn">Simbol di MT5: '+L.map(e=>esc(e.s)+' ('+(e.tfs||[]).length+'/6 TF)').join(', ')+'</div>')}
+   if(md.value==='free')o.push(bad('Mode "Jangan pakai MT5" dipilih, jadi MT5 tidak akan dipakai.'));
+   o.push('<div class="mtn">Jika semua ✔, klik <b>Simpan &amp; pakai</b>.</div>')}
+  catch(e){const m=String(e.message||e);o.push(bad(esc(m)));
+   o.push(/401|read key|origin/.test(m)?'<div>Key/origin ditolak: kosongkan Read key bila di PC yang sama, atau isi kunci baca dari konsol bridge untuk akses LAN.</div>':'<div>Periksa: (1) jendela <code>node mt5-bridge.js</code> masih terbuka, (2) URL dan port sama dengan konsol, (3) Chrome/Edge mungkin meminta izin <i>akses perangkat di jaringan lokal</i>: pilih Izinkan, (4) Safari sering memblokir; gunakan Chrome/Edge atau buka aplikasi dari alamat bridge.</div>')}
+  res.innerHTML=o.join('')}
+ $('#mtTest').addEventListener('click',test);
+ $('#mtSave').addEventListener('click',()=>{if(md.value!==md.dataset.init){$('#dsrc').value=md.value;$('#dsrc').dispatchEvent(new Event('change'))}MT.save();dlg.close();toast('MT5 tersimpan')})})();
 $('#key').addEventListener('input',()=>store('tdkey',TDK()));
 $('#testKey').addEventListener('click',async()=>{
   const k=TDK();if(!k){setSrc('Keyless feed active: gold, silver, FX, stocks and indices run without a key','live');return}
@@ -4120,7 +4187,7 @@ const dr=mk('div','dr');
 const items=[['Navigate'],
 ['📈','Chart & Layers',()=>go('chart'),'chart'],['🎯','Signal · CRT · Bollinger',()=>go('sig'),'sig'],['🧭','Signal Journey',()=>go('jr'),'jr'],['🛠','Desks · Metals · Swing',()=>go('desk'),'desk'],['🔎','SMC Screener',()=>go('scr'),'scr'],['☰','More · Risk · Log',()=>go('more'),'more'],
 ['Pro Analysis'],['📋','Pro Scalping',()=>click('proBtnS')],['📋','Pro Swing',()=>click('proBtnW')],['⚡','Analyze now',()=>{click('go');toast('Analyzing…')}],
-['App'],['📲','Install app',install,'','inst'],['📤','Share current signal',share],['⚙','Settings & data source',()=>{hdr.classList.add('open');window.scrollTo({top:0,behavior:'smooth'})}],['🌐','Network check',()=>click('netChk')],['🔔','Toggle alerts',()=>{const a=$('#alerts');a.click();toast('Alerts '+(a.checked?'ON':'OFF'))}],['🔄','Toggle auto-refresh',()=>{const a=$('#auto');a.click();toast('Auto-refresh '+(a.checked?'ON':'OFF'))}],['📂','Load CSV',()=>$('#csv').click()]];
+['App'],['📲','Install app',install,'','inst'],['📤','Share current signal',share],['⚙','Settings & data source',()=>{hdr.classList.add('open');window.scrollTo({top:0,behavior:'smooth'})}],['🔌','MT5 Bridge setup',()=>MT.open()],['🌐','Network check',()=>click('netChk')],['🔔','Toggle alerts',()=>{const a=$('#alerts');a.click();toast('Alerts '+(a.checked?'ON':'OFF'))}],['🔄','Toggle auto-refresh',()=>{const a=$('#auto');a.click();toast('Auto-refresh '+(a.checked?'ON':'OFF'))}],['📂','Load CSV',()=>$('#csv').click()]];
 dr.innerHTML='<div class="bk"></div><div class="pn"><div class="hd">SMC Auto Analyzer</div></div>';
 const pn=dr.querySelector('.pn');
 items.forEach(it=>{if(it.length===1){const h=mk('h4');h.textContent=it[0];pn.appendChild(h);return}
