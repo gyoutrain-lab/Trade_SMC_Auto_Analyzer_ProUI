@@ -4,7 +4,7 @@
 //| order, dan tidak membaca saldo/akun.                              |
 //+------------------------------------------------------------------+
 #property copyright "SMC Auto Analyzer"
-#property version   "1.00"
+#property version   "1.01"
 #property description "Mengirim tick dan candle (M1..D1) ke mt5-bridge.js lewat WebRequest. Tanpa fungsi trading."
 
 input string BridgeUrl     = "http://127.0.0.1:8765/ingest";              // alamat bridge
@@ -25,6 +25,7 @@ datetime g_lastFull[];
 long     g_lastMsc[];
 int      g_okCount = 0, g_failCount = 0;
 string   g_status = "";
+bool     g_resync = false;
 
 //+------------------------------------------------------------------+
 long ServerOffsetSec()
@@ -141,7 +142,20 @@ bool Post(const string ticks, const string candles, const long off)
      }
    g_okCount++;
    g_status = "OK";
+   string rs = CharArrayToString(res, 0, WHOLE_ARRAY, CP_UTF8);
+   if(StringFind(rs, "\"resync\":true") >= 0)
+      g_resync = true;     // bridge baru restart: kirim ulang semua candle
    return true;
+  }
+
+//+------------------------------------------------------------------+
+void MarkSent(const int &ix[], const datetime &bt[], const int n, const datetime now)
+  {
+   for(int i = 0; i < n; i++)
+     {
+      g_lastBar[ix[i]] = bt[i];
+      g_lastFull[ix[i]] = now;
+     }
   }
 
 //+------------------------------------------------------------------+
@@ -150,6 +164,11 @@ void OnTimer()
    long off = ServerOffsetSec();
    string ticks = "", candles = "";
    datetime nowSrv = TimeTradeServer();
+   int pIx[];
+   datetime pBt[];
+   int pn = 0;
+   ArrayResize(pIx, g_n * NTF);
+   ArrayResize(pBt, g_n * NTF);
 
    for(int i = 0; i < g_n; i++)
      {
@@ -183,18 +202,30 @@ void OnTimer()
          if(candles != "")
             candles += ",";
          candles += js;
-         g_lastBar[ix] = bt;
-         g_lastFull[ix] = nowSrv;
+         pIx[pn] = ix;      // ditandai terkirim HANYA bila Post sukses
+         pBt[pn] = bt;
+         pn++;
          if(StringLen(candles) > 250000)
            {
-            Post("", candles, off);   // kirim bertahap agar paket tidak terlalu besar
+            if(Post("", candles, off))   // kirim bertahap agar paket tidak terlalu besar
+               MarkSent(pIx, pBt, pn, nowSrv);
             candles = "";
+            pn = 0;
            }
         }
      }
 
    if(ticks != "" || candles != "")
-      Post(ticks, candles, off);
+     {
+      if(Post(ticks, candles, off))
+         MarkSent(pIx, pBt, pn, nowSrv);
+     }
+   if(g_resync)
+     {
+      ArrayInitialize(g_lastBar, 0);
+      ArrayInitialize(g_lastFull, 0);
+      g_resync = false;
+     }
 
    Comment("SMC_Bridge | ", g_n, " simbol | OK ", g_okCount, " / gagal ", g_failCount, " | ", g_status);
   }
