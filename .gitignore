@@ -1,0 +1,5 @@
+# kunci bridge: JANGAN pernah di-commit
+bridge-keys.json
+node_modules/
+*.log
+.DS_Store
