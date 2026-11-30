@@ -365,7 +365,7 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 <body>
 <header>
   <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r12 · Pro UI</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button>
-  <input id="key" type="password" placeholder="Optional: Twelve Data key (backup only; every symbol runs keyless)" title="Stored only in this browser"><button id="testKey">Test key</button><button id="netChk">Network check</button><select id="dsrc" class="adv" title="Where candles come from"><option value="auto">Source: Smart (Twelve Data for FX/stocks if key, Binance for gold/crypto)</option><option value="td">Source: Twelve Data first (uses credits)</option><option value="free">Source: free feeds only</option></select><input id="kfp" class="adv" type="text" placeholder="Optional: feed Worker URL (Kraken/Yahoo relay)" title="Your own Cloudflare Worker, see worker/feed-proxy.js" style="width:210px"><input id="tdp" type="text" placeholder="Optional: proxy URL (if Twelve Data is blocked)" title="Your own Cloudflare Worker URL; leave empty normally" style="width:190px">
+  <input id="key" type="password" placeholder="Optional: Twelve Data key (backup only; every symbol runs keyless)" title="Stored only in this browser"><button id="testKey">Test key</button><button id="netChk">Network check</button><select id="dsrc" class="adv" title="Where candles come from"><option value="auto">Source: Smart (MT5 Bridge if set, Twelve Data for FX/stocks if key, Binance for gold/crypto)</option><option value="td">Source: Twelve Data first (uses credits)</option><option value="mt5">Source: MT5 Bridge only (EA lokal, tanpa fallback)</option><option value="free">Source: free feeds only</option></select><input id="kfp" class="adv" type="text" placeholder="Optional: feed Worker URL (Kraken/Yahoo relay)" title="Your own Cloudflare Worker, see feed-proxy.js" style="width:210px"><input id="mtu" class="adv" type="text" placeholder="MT5 Bridge URL (mis. http://127.0.0.1:8765)" title="Alamat mt5-bridge.js. Kosong = MT5 tidak dipakai" style="width:230px"><input id="mtk" class="adv" type="password" placeholder="Read key (hanya mode LAN/HP)" title="Kunci baca dari konsol bridge. Tidak perlu di localhost" style="width:150px"><input id="mtm" class="adv" type="text" placeholder="Map simbol: XAU/USD=GOLD,..." title="Opsional: nama simbol broker yang tidak standar" style="width:190px"><span id="mtst" class="badge" hidden></span><input id="tdp" type="text" placeholder="Optional: proxy URL (if Twelve Data is blocked)" title="Your own Cloudflare Worker URL; leave empty normally" style="width:190px">
   <input id="sym" type="text" value="XAU/USD" list="symlist" title="Twelve Data symbol">
   <datalist id="symlist"><option>XAU/USD<option>XAG/USD<option>EUR/USD<option>GBP/USD<option>USD/JPY<option>AUD/USD<option>SPY<option>QQQ<option>GLD<option>AAPL<option>NVDA<option>BTC/USD<option>ETH/USD<option>GBP/JPY<option>EUR/JPY<option>USD/CAD<option>IWM<option>MSFT<option>TSLA</datalist>
   <select id="tf"><option value="1s">1s Tick</option><option value="5s">5s Tick</option><option value="15s">15s Tick</option><option value="30s">30s Tick</option><option value="1m">1m Scalp</option><option value="5m">5m Scalp</option><option value="15m">15m Intraday</option><option value="1h" selected>1h Day</option><option value="4h">4h Swing</option><option value="1d">1D Position</option></select>
@@ -640,8 +640,49 @@ async function feedTest(){
   const ok=n=>out.some(x=>x.startsWith(n+': OK')),v=ok('Kraken direct')||ok('Kraken via your Worker')?'FX should now work: Kraken is reachable.':ok('Yahoo direct')||ok('Yahoo via your Worker')?'Kraken failed but Yahoo works: FX and stocks run via Yahoo.':FPU()?'Direct AND Worker failed. Check the Worker URL and that it is deployed.':'Kraken and Yahoo are both blocked from this browser. Deploy worker/feed-proxy.js and paste its URL in Feed Worker URL, or use Twelve Data.';
   const m=out.join('\n')+'\n\n'+v+'\nPage: '+location.protocol+'//'+(location.host||'(local file)');setSrc('Feed test done','');log(m.replace(/\n+/g,' | '));try{alert(m)}catch(e){}}
 $('#netChk').addEventListener('click',feedTest);
+/* ===== MT5 BRIDGE (lokal, data harga saja): candle + tick dari EA SMC_Bridge.mq5 lewat mt5-bridge.js ===== */
+const MT={err:'',list:null,at:0,ws:null,wu:'',px:{},sub:null,rc:0,tm:null,off:0,
+ tf:{'1m':'M1','5m':'M5','15m':'M15','1h':'H1','4h':'H4','1d':'D1'},
+ base:()=>(($('#mtu')&&$('#mtu').value)||'').trim().replace(/\/+$/,''),
+ key:()=>(($('#mtk')&&$('#mtk').value)||'').trim(),
+ mode:()=>($('#dsrc')&&$('#dsrc').value)||'auto',
+ N:s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,''),
+ use(sym,tf){const m=MT.mode();if(!MT.base()||(m!=='auto'&&m!=='mt5'))return false;if(TFMS[tf]>=6e4&&!MT.tf[tf])return false;return Date.now()>=MT.off},
+ async j(p,o){const u=new URL(MT.base()+p);if(MT.key())u.searchParams.set('k',MT.key());for(const k in o||{})u.searchParams.set(k,o[k]);
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),4000);
+  try{const r=await fetch(u,{signal:c.signal,cache:'no-store'}),j=await r.json().catch(()=>({}));if(!r.ok||j.ok===false)throw new Error(j.err||('HTTP '+r.status));return j}
+  catch(e){throw(e instanceof TypeError||e.name==='AbortError')?new Error('bridge tidak terjangkau ('+MT.base()+')'):e}finally{clearTimeout(t)}},
+ async syms(){if(MT.list&&Date.now()-MT.at<15e3)return MT.list;const j=await MT.j('/symbols');MT.list=j.symbols||[];MT.at=Date.now();return MT.list},
+ async res(sym){const U=sym.toUpperCase(),L=await MT.syms(),mp=(store('mtm')||'').split(/[,;\n]/).map(x=>x.split('=').map(y=>y.trim())).find(x=>x[0]&&x[1]&&x[0].toUpperCase()===U);
+  const find=n=>{n=MT.N(n);return L.find(e=>MT.N(e.s)===n)||L.find(e=>{const m=MT.N(e.s);return m.startsWith(n)&&m.length<=n.length+3})};
+  if(mp)return L.find(e=>e.s===mp[1])||find(mp[1])||null;
+  const AL={XAU:'GOLD',XAG:'SILVER'},b=U.split('/')[0],c=[MT.N(U)];if(AL[b]&&/\/USD$/.test(U))c.push(AL[b]+'USD',AL[b]);
+  for(const n of c){const e=find(n);if(e)return e}return null},
+ async px1(sym){const e=await MT.res(sym);if(!e){const x=new Error(sym+' tidak ada di MT5');x.ns=true;throw x}
+  const w=MT.px[e.s];if(w&&Date.now()-w.at<5e3)return w.b;return(await MT.j('/tick',{symbol:e.s})).b},
+ fail(e){if(e&&e.ns)return;MT.err=String(e&&e.message||e);if(MT.mode()!=='mt5')MT.off=Date.now()+2e4;MT.badge()},
+ wsUrl(){const u=new URL(MT.base());u.protocol=u.protocol==='https:'?'wss:':'ws:';u.pathname=u.pathname.replace(/\/$/,'')+'/ws';u.search=MT.key()?'?k='+encodeURIComponent(MT.key()):'';return u.toString()},
+ stop(){clearTimeout(MT.tm);const w=MT.ws;MT.ws=null;MT.wu='';if(w)try{w.close()}catch(e){}},
+ conn(){const m=MT.mode();if(!MT.base()||(m!=='auto'&&m!=='mt5')){MT.stop();return}
+  const u=MT.wsUrl();if(MT.ws&&MT.wu===u&&MT.ws.readyState<2)return;MT.stop();
+  let w;try{w=new WebSocket(u)}catch(e){return}MT.ws=w;MT.wu=u;
+  w.onopen=()=>{MT.rc=0;MT.badge()};
+  w.onmessage=m=>{try{const j=JSON.parse(m.data);if(j.type==='tick'){MT.px[j.s]={b:j.b,a:j.a,t:j.t,at:Date.now()};if(MT.sub)MT.sub(j.s,j.b,j.t)}}catch(e){}};
+  w.onclose=()=>{if(MT.ws===w){MT.ws=null;MT.wu='';MT.badge();clearTimeout(MT.tm);MT.tm=setTimeout(()=>MT.conn(),Math.min(3e4,2e3*(++MT.rc)))}};
+  w.onerror=()=>{}},
+ badge(){const b=$('#mtst');if(!b)return;const m=MT.mode(),on=!!MT.base()&&(m==='auto'||m==='mt5');b.hidden=!on;if(!on)return;
+  b.textContent='MT5 '+(MT.err?'✗ '+MT.err.slice(0,48):MT.ws&&MT.ws.readyState===1?'● live':'○ polling');b.className='badge '+(MT.err?'demo':'')}};
+async function mtTd(sym,tf,force,abort){const k='mt:'+sym+'|'+tf,c=cache.get(k);
+  if(c&&!force&&Date.now()-c.at<3e3)return c.d;
+  const e=await MT.res(sym);if(!e){const x=new Error(sym+' tidak ada di MT5 (cek SymbolList EA atau kolom map simbol)');x.ns=true;throw x}
+  const j=await MT.j('/candles',{symbol:e.s,tf:MT.tf[tf],n:500});if(abort&&abort())throw new Error('superseded');
+  const d=asc((j.bars||[]).map(mk));if(d.length<30)throw new Error('candle MT5 '+e.s+' '+MT.tf[tf]+' belum cukup ('+d.length+')');
+  const lf=d[d.length-1].t+TFMS[tf]>Date.now(),cd=lf?d.slice(0,-1):d,ag=j.ageMs;
+  cd.lv=lf?d[d.length-1]:null;cd.px=j.bid>0?j.bid:d[d.length-1].c;cd.stale=false;
+  cd.src='MT5 · '+e.s+(ag>12e4?' · idle '+Math.round(ag/6e4)+'m':'');MT.err='';MT.badge();cache.set(k,{at:Date.now(),d:cd});return cd}
 const DS=()=>{const v=($('#dsrc')&&$('#dsrc').value)||'auto';return v==='auto'&&TDK()?'smart':v};
 async function td(sym,tf,force,abort){if(TFMS[tf]<6e4)return tkData(sym,tf);
+  if(MT.use(sym,tf)){try{return await mtTd(sym,tf,force,abort)}catch(e){if(e&&e.message==='superseded')throw e;MT.fail(e);if(MT.mode()==='mt5')throw e}}
   KF.tdErr='';if(TDK()&&(DS()==='td'||(DS()==='smart'&&!BN.ok(sym)))){try{return await tdApi(sym,tf,force,abort,true)}catch(e){if(e&&e.message==='superseded')throw e;KF.tdErr='Twelve Data: '+(e&&e.message)}}
   if(BN.ok(sym))return bnTd(sym,tf,force,abort);
   try{return await kfTd(sym,tf,force,abort)}catch(e){if(e&&e.message==='superseded')throw e;if(KF.tdErr)throw new Error(KF.tdErr+' | free feed: '+(e&&e.message));if(!TDK()||DS()!=='auto')throw e;KF.err=e&&e.message}
@@ -1677,7 +1718,7 @@ async function scan0(){
 async function scan(){if(S.scanBusy)return;S.scanBusy=true;try{await scan0()}finally{S.scanBusy=false}}
 function useCr(k){const day=new Date().toISOString().slice(0,10);let o={};try{o=JSON.parse(localStorage.getItem('tdcr')||'{}')}catch(e){}if(o.d!==day)o={d:day,n:0};o.n+=k;try{localStorage.setItem('tdcr',JSON.stringify(o))}catch(e){}$('#cr').textContent='credits today ≈ '+o.n+'/'+CRL()+(store('tdout')===day?' · LIMIT HIT: using cache':'');return o.n}
 function sbuild(sym,h,st,n){const d=S.D[sym],A=analyze(d,n);S.cur=sym;const r={sym,A,h,sg:buildSignal(d,A,h,d.px),am:amd(d,A,vprofile(d,LB[st]))};S.cur=null;return r}
-async function livePx(sym){if(BN.ok(sym))return bnPx(sym);try{const d=await kfTd(sym,'1m'),p=d.lv?d.lv.c:d.px;if(p>0)return p}catch(e){}if(!TDK())return null;await slot();
+async function livePx(sym){if(MT.use(sym,'1m')){try{const p=await MT.px1(sym);if(p>0)return p}catch(e){MT.fail(e);if(MT.mode()==='mt5'&&!(e&&e.ns))throw e}}if(BN.ok(sym))return bnPx(sym);try{const d=await kfTd(sym,'1m'),p=d.lv?d.lv.c:d.px;if(p>0)return p}catch(e){}if(!TDK())return null;await slot();
   const j=await(await fetch(`${TDB()}/price?symbol=${encodeURIComponent(sym)}&apikey=${encodeURIComponent(TDK())}`)).json();useCr(1);return j&&j.price?+j.price:null}
 const sk=r=>r.sg.status+'|'+r.sg.inZone+'|'+(r.sg.entry!=null);
 function chg(r,b){if(sk(r)!==b){const m=`${r.sym}: ${r.sg.status}${r.sg.entry!=null?' @ '+fmt(r.sg.entry,r.sym):''}${r.sg.inZone?' · IN ZONE':''}`;log(m);notify(m)}}
@@ -1777,6 +1818,13 @@ $('#bt').addEventListener('click',backtest);
 function keyFp(){const k=TDK();let h=0;for(const ch of k)h=(h*31+ch.charCodeAt(0))|0;return k?String(h):''}
 function keyReset(){const f=keyFp();if(f&&store('tdkfp')!==f){store('tdkfp',f);try{localStorage.removeItem('tdout');localStorage.removeItem('tdcr')}catch(e){}cache.clear();KF.err='';KF.tdErr='';useCr(0);log('New Twelve Data key detected: credit counters reset')}}
 $('#key').value=store('tdkey')||'';keyReset();$('#dsrc').value=store('dsrc')||'auto';$('#kfp').value=store('kfp')||'';$('#kfp').addEventListener('change',()=>{store('kfp',$('#kfp').value.trim());KF.dead={};KF.good=null;cache.clear();S.lastKey=null;load(true)});$('#dsrc').addEventListener('change',()=>{store('dsrc',$('#dsrc').value);cache.clear();S.lastKey=null;if(S.scan)S.scan=[];load(true)});
+(()=>{const k=new URLSearchParams(location.search).get('k');
+ if(k&&/^https?:$/.test(location.protocol)){store('mtu',location.origin);store('mtk',k);try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}}
+ $('#mtu').value=store('mtu')||'';$('#mtk').value=store('mtk')||'';$('#mtm').value=store('mtm')||'';
+ const ch=()=>{store('mtu',MT.base());store('mtk',MT.key());store('mtm',$('#mtm').value.trim());MT.off=0;MT.err='';MT.list=null;cache.clear();S.lastKey=null;if(S.scan)S.scan=[];MT.conn();MT.badge();load(true)};
+ ['#mtu','#mtk','#mtm'].forEach(s=>$(s).addEventListener('change',ch));
+ $('#dsrc').addEventListener('change',()=>{MT.off=0;MT.err='';MT.conn();MT.badge()});
+ MT.conn();MT.badge()})();
 $('#key').addEventListener('input',()=>store('tdkey',TDK()));
 $('#testKey').addEventListener('click',async()=>{
   const k=TDK();if(!k){setSrc('Keyless feed active: gold, silver, FX, stocks and indices run without a key','live');return}
@@ -1892,7 +1940,7 @@ async function universe(){
   ['XAU/USD','XAG/USD'].forEach(m=>{if(!top.find(x=>x.sym===m)){const x=rows.find(y=>y.sym===m)||{sym:m,act:30,chg:0};top.push(x)}});
   top.forEach(x=>BN.set.add(x.sym));return top}
 async function one(u,ss){
-  const sym=u.sym,n=clamp(+$('#swl').value||5,2,15),d=await td(sym,'15m'),h=await td(sym,'1h'),px=await bnPx(sym).catch(()=>d.px),A=analyze(d,n),ht=analyze(h,n).trend;
+  const sym=u.sym,n=clamp(+$('#swl').value||5,2,15),d=await td(sym,'15m'),h=await td(sym,'1h'),px=(await livePx(sym).catch(()=>null))||d.px,A=analyze(d,n),ht=analyze(h,n).trend;
   S.cur=sym;let sg;try{sg=buildSignal(d,A,ht,px,{sym})}finally{S.cur=null}
   const atr=A.atr[d.length-1],cost=INFO(sym,px).spr/atr,pct=atr/px*100,w=d.slice(-30),er=Math.abs(w[w.length-1].c-w[0].c)/(w.slice(1).reduce((a,x,i)=>a+Math.abs(x.c-w[i].c),0)||1),chop=er<.2;
   if(sg.entry!=null&&sg.inZone){try{const ld=await td(sym,'5m'),la=analyze(ld,n),e=la.events[la.events.length-1];sg.conf=!!(e&&e.dir===sg.dir&&e.real&&ld.length-1-e.idx<=12&&ld[e.idx].t>=(sg.tapT||0)-TFMS['15m']/2)}catch(x){}}
@@ -2052,9 +2100,10 @@ const TK={ws:null,bars:[],cur:null,sec:0,sym:'',tm:null};
 function tkAdd(p,ms){const s=TK.sec*1e3,t=Math.floor(ms/s)*s;
   if(!TK.cur||TK.cur.t!==t){if(TK.cur){TK.bars.push(TK.cur);if(TK.bars.length>800)TK.bars.shift()}TK.cur={t,o:p,h:p,l:p,c:p,v:0}}
   else{TK.cur.h=Math.max(TK.cur.h,p);TK.cur.l=Math.min(TK.cur.l,p);TK.cur.c=p}}
-function tkStop(){clearInterval(TK.tm);TK.tm=null;if(TK.ws){try{TK.ws.close()}catch(e){}}TK.ws=null;TK.sym=''}
+function tkStop(){clearInterval(TK.tm);TK.tm=null;MT.sub=null;TK.mt=null;if(TK.ws){try{TK.ws.close()}catch(e){}}TK.ws=null;TK.sym=''}
 async function tkStart(sym,sec){
   tkStop();TK.sym=sym;TK.sec=sec;TK.bars=[];TK.cur=null;const b=BN.m(sym);
+  if(MT.use(sym,'1m')){try{const e=await MT.res(sym);if(e){TK.mt=e.s;MT.conn();MT.sub=(s,p,t)=>{if(s===TK.mt)tkAdd(p,t)};TK.tm=setInterval(()=>{if(!(TFMS[$('#tf').value]<6e4)||$('#sym').value.trim().toUpperCase()!==TK.sym){tkStop();return}if(TK.bars.length>=60)load(false);else setSrc('Collecting MT5 ticks '+TK.bars.length+'/60 · '+$('#tf').value,'demo')},3000);return}}catch(e){MT.fail(e)}}
   try{(await _J(`https://fapi.binance.com/fapi/v1/aggTrades?symbol=${b}&limit=1000`)).forEach(x=>tkAdd(+x.p,x.T))}catch(e){}
   try{TK.ws=new WebSocket(`wss://fstream.binance.com/ws/${b.toLowerCase()}@aggTrade`);TK.ws.onmessage=m=>{try{const j=JSON.parse(m.data);tkAdd(+j.p,j.T)}catch(e){}}}catch(e){}
   TK.tm=setInterval(async()=>{
@@ -2063,10 +2112,10 @@ async function tkStart(sym,sec){
     if(TK.bars.length>=60)load(false);else setSrc('Collecting ticks '+TK.bars.length+'/60 · '+$('#tf').value,'demo')},3000)}
 async function tkData(sym,tf){
   const sec=TFMS[tf]/1e3;
-  if(!BN.ok(sym))throw new Error('Seconds feed covers XAU, XAG, XPT, BTC, ETH (Binance tick stream)');
+  if(!BN.ok(sym)&&!MT.use(sym,'1m'))throw new Error('Seconds feed covers XAU, XAG, XPT, BTC, ETH (Binance tick stream) or any symbol on your MT5 Bridge');
   if(TK.sym!==sym||TK.sec!==sec)await tkStart(sym,sec);
   if(TK.bars.length<60)throw new Error('Collecting ticks '+TK.bars.length+'/60 ('+tf+' bars)');
-  const d=TK.bars.slice();d.lv=TK.cur?{...TK.cur}:null;d.px=TK.cur?TK.cur.c:d[d.length-1].c;d.stale=false;return d}
+  const d=TK.bars.slice();d.lv=TK.cur?{...TK.cur}:null;d.px=TK.cur?TK.cur.c:d[d.length-1].c;d.stale=false;d.src=TK.mt?'MT5 ticks · '+TK.mt:'Binance ticks';return d}
 /* ===== RECOMMENDATION ENGINE: conclusion + action plan for every timeframe ===== */
 const ROLE={'1m':['Micro trigger','minutes'],'5m':['Trigger','15 min – 1 h'],'15m':['Execution','1 – 6 h'],'1h':['Day structure','6 – 24 h'],'4h':['Swing bias','1 – 5 days'],'1d':['Macro bias','1 – 4 weeks']},LTFM={'1m':'15s','5m':'1m','15m':'5m','1h':'15m','4h':'1h','1d':'4h'},TNM=v=>v>0?'bullish':v<0?'bearish':'sideways';
 function nearOB(A,dir,px){let b=null,bd=Infinity;A.obs.forEach(o=>{if(o.dir!==dir||o.mit!==null)return;const e=dir>0?(px>o.top?px-o.top:px>=o.bot?0:Infinity):(px<o.bot?o.bot-px:px<=o.top?0:Infinity);if(e<bd){bd=e;b=o}});return b?{ob:b,dist:bd}:null}
@@ -2719,7 +2768,7 @@ function lvBanner(E){
   return`<div class="ckh">${hd} · ${esc(E.sym)} ${fmt(E.px,E.sym)}</div>`+one('scalp')+one('swing');
 }
 function lvRender(E,rows){
-  const sym=E.sym,al=E.al,s=lvState(E);{const act=String((PRO.open&&PRO.sym)?PRO.sym:(S.sym||'')).toUpperCase();if(String(sym).toUpperCase()===act)PRO.cur=E.pro||null}S.alCache=S.alCache||{};S.alCache[sym]={al,t:Date.now(),state:s,last:lvLast(E),live:s==='live'};
+  const sym=E.sym,al=E.al,s=lvState(E);PRO.cur=E.pro||null;S.alCache=S.alCache||{};S.alCache[sym]={al,t:Date.now(),state:s,last:lvLast(E),live:s==='live'};
   document.querySelectorAll('td[data-alc]').forEach(td=>{if(td.getAttribute('data-alc')===sym){const inner=bbAlignInner(sym);if(inner!==td._h){td._h=inner;td.innerHTML=inner}}});
   const tfS=$('#scStyle')?$('#scStyle').value:'',xs=E.rows[tfS];
   if(xs){const hp=bbHeadParts(xs),pp=bbPlanParts(xs,sym);
@@ -2878,15 +2927,13 @@ function proScalp(x,by){
   const want=up>dn?1:dn>up?-1:0,opp=want>0?dn:up,nm=want?proNm(want):'';
   const ancTxt=anc.length?anc.map(a=>a.tf+(a.st.chop?'≈':proAr(a.smc))).join(' '):'HTF '+proAr(proSg(x.htf));
   const G=R.gates,g=(k,ok,txt,short,hard)=>G.push({k,ok:!!ok,txt,short,hard:hard!==false});
-  R.dir=want;const h1x=by&&by['1h'],h1d=h1x?proDir(h1x):0,allSame=anc.length>=2&&(up===anc.length||dn===anc.length),vetoH1=want!==0&&h1d!==0&&h1d!==want&&!allSame;
-  g('anc',want!==0&&opp===0&&!vetoH1,vetoH1?`TF atas ${ancTxt}: H1 ${proAr(h1d)} MELAWAN ${nm} (5m/15m belum sama-sama konfirmasi)`:want===0?`TF atas ${ancTxt}: belum searah / range`:opp?`TF atas ${ancTxt}: ada yang MELAWAN ${nm}`:`TF atas ${ancTxt}: searah ${nm}`,want===0?'bias TF atas belum jelas':vetoH1?'H1 melawan arah':'TF atas melawan');
+  R.dir=want;
+  g('anc',want!==0&&opp===0,want===0?`TF atas ${ancTxt}: belum searah / range`:opp?`TF atas ${ancTxt}: ada yang MELAWAN ${nm}`:`TF atas ${ancTxt}: searah ${nm}`,want===0?'bias TF atas belum jelas':'TF atas melawan');
   g('reg',!st.chop&&st.er>=PRO.er,`Rezim: ER ${st.er.toFixed(2)} (pro min ${PRO.er.toFixed(2)})${st.chop?' = CHOP':''}`,'ER rendah / chop');
   const trig=x.dirBB===want&&want!==0,miss=x.gates.filter(q=>q.hard&&!q.ok).slice(0,3).map(q=>q.short);
   g('bb',trig,trig?`BB(${BBP.n},${BBP.k}) band-walk ${nm} valid: rim lawan menikung, rim halus, semua gate BB×SMC ✓`:`BB: ${bbKindTxt[st.kind]||st.kind} di rim ${st.side<0?'bawah':'atas'}${want&&st.side!==want?' → arah BB '+proNm(st.side)+' ≠ bias '+nm:''}${want&&st.side===want&&miss.length?' · kurang: '+miss.join(', '):''}`,'pemicu BB belum valid');
-  const zt={'15s':'15m','30s':'15m','1m':'15m','5m':'1h'}[tf],zx=by&&zt?by[zt]:null,pdH=zx&&zx.pd?zx.pd:null;
-  const pd=x.pd,zOkM=!pd||!want?true:(want>0?pd.pct<=.5:pd.pct>=.5),zOkH=!pdH||!want?true:(want>0?pdH.pct<=.5:pdH.pct>=.5),zOk=zOkM&&zOkH,zId=!!(pd&&want&&(want>0?pd.pct<=.38:pd.pct>=.62));
-  const zH=pdH?`${zt.toUpperCase()} ${pdH.zone} ${Math.round(pdH.pct*100)}%`:'';
-  g('zone',zOk,pd?`Zona: ${zH?zH+' · mikro ':''}${pd.zone} ${Math.round(pd.pct*100)}%${want?(zOk?(zId?' ✓ ideal untuk '+nm:' ✓ cukup untuk '+nm):' ✗ '+nm+' di zona '+(want>0?'premium':'discount')+(!zOkH?' '+zt.toUpperCase():'')+', tunggu harga ke EQ '+f((!zOkH?pdH:pd).eq)):''}`:'Zona: ?',`zona ${want>0?'premium':'discount'}: tunggu pullback`);
+  const pd=x.pd,zOk=!pd||!want?true:(want>0?pd.pct<=.5:pd.pct>=.5),zId=!!(pd&&want&&(want>0?pd.pct<=.38:pd.pct>=.62));
+  g('zone',zOk,pd?`Zona: ${pd.zone} ${Math.round(pd.pct*100)}%${want?(zOk?(zId?' · ideal untuk '+nm:' · cukup untuk '+nm):' → '+nm+' di zona '+(want>0?'premium':'discount')+', tunggu harga ke EQ '+f(pd.eq)):''}`:'Zona: –',`zona ${want>0?'premium':'discount'}: tunggu pullback`);
   const ext=x.a>0?Math.abs(x.px-st.mid)/x.a:0;
   g('ext',ext<=PRO.ext,`Jarak harga ke mid band ${ext.toFixed(1)} ATR (maks ${PRO.ext})${ext<=PRO.ext?'':' → sudah lari, jangan kejar'}`,'harga sudah lari');
   const ss=proSession(sym),nw=proNews(PRO.news);
@@ -3008,7 +3055,7 @@ function proSwing(by,sym){
 /* ---------- agregasi + sel tabel ---------- */
 function proDesk(rows,sym){
   const by={};rows.forEach(x=>{if(x&&x.tf)by[x.tf]=x});
-  const P={sym:String(sym||'').toUpperCase(),by,scalp:{},scalpList:[],swing:null,bestScalp:null};
+  const P={by,scalp:{},scalpList:[],swing:null,bestScalp:null};
   PRO.scalp.forEach(t=>{const x=by[t];if(!x)return;let R=null;try{R=proScalp(x,by)}catch(e){R=null}if(R){P.scalp[t]=R;P.scalpList.push(R)}});
   try{P.swing=proSwing(by,sym)}catch(e){P.swing=null}
   const en=P.scalpList.filter(r=>r.state==='ENTRY'&&r.plan).sort((a,b)=>a.plan.risk-b.plan.risk);
@@ -3225,7 +3272,7 @@ function proPlanHTML(sym,pl,rp,acts,hyp){
   tp.forEach((q,k)=>{h+=`<tr><td class="up">TP${k+1}${q.n?' <small>'+esc(q.n)+'</small>':''}</td><td>${f(q.p)}</td><td>${pp(q.p-pl.entry)}</td><td>+${(Math.abs(q.p-pl.entry)/pl.risk).toFixed(1)}R</td><td style="text-align:left;white-space:normal">${esc(acts.tp[k]||'')}</td><td class="up">${pf(q)}</td></tr>`});
   return proTbl(h+'</tbody></table>')+`<div class="hint">${esc(proSizeTxt(sz))}${sz&&!sz.small?` · risiko ${sz.rp}% saldo`:''}</div>`;
 }
-const proHyp=(x,dir)=>{const st=x.st,a=x.a,px=x.px;let r=dir<0?(st.mid+.25*a-px):(px-(st.mid-.25*a));r=Math.min(Math.max(r,.8*a),1.5*a);let sl=px-dir*r,sw0=null;try{const q=((x.A&&x.A.swings)||[]).filter(w=>w.type===(dir>0?'L':'H')&&w.active!==false&&(dir>0?w.price<px-.5*a:w.price>px+.5*a)).sort((u,v)=>v.i-u.i)[0];if(q){sw0=q.price;const ss=q.price-dir*.15*a;if(dir>0?ss<sl:ss>sl){sl=ss;r=Math.abs(px-sl)}}}catch(e){}return{entry:px,sl,risk:r,far:r>2.2*a,struct:sw0,tps:[{p:px+dir*r},{p:px+dir*2*r},{p:px+dir*3*r}]}};
+const proHyp=(x,dir)=>{const st=x.st,a=x.a,px=x.px;let r=dir<0?(st.mid+.25*a-px):(px-(st.mid-.25*a));r=Math.min(Math.max(r,.8*a),1.5*a);return{entry:px,sl:px-dir*r,risk:r,tps:[{p:px+dir*r},{p:px+dir*2*r},{p:px+dir*3*r}]}};
 const proDet=(key,open,sum,body)=>`<details data-k="${key}" class="pm-tf"${(PRO.det[key]!==undefined?PRO.det[key]:open)?' open':''}><summary>${sum}</summary><div class="pm-in">${body}</div></details>`;
 const proUl=a=>`<ul class="why">${proLis(a)}</ul>`;
 /* ---------- laporan Pro Scalping ---------- */
@@ -3325,7 +3372,6 @@ function proModalEnsure(){
 function proClose(){const m=document.getElementById('proModal');if(m)m.classList.remove('on');PRO.open=null}
 function proModalRender(){
   const m=document.getElementById('proModal');if(!m||!m.classList.contains('on'))return;
-  try{if(PRO.cur&&PRO.cur.sym&&PRO.sym&&PRO.cur.sym!==String(PRO.sym).toUpperCase()){const E0=LVS[String(PRO.sym).toUpperCase()];PRO.cur=(E0&&E0.ready&&E0.pro&&E0.pro.sym===String(PRO.sym).toUpperCase())?E0.pro:null}}catch(e){}
   const B=document.getElementById('pmB'),P=PRO.cur;
   document.getElementById('pmT').textContent=`${PRO.sym||''} · Rekomendasi ${PRO.open==='swing'?'Pro Swing':'Pro Scalping'}`;
   m.querySelectorAll('[data-pm]').forEach(b=>b.classList.toggle('act',b.getAttribute('data-pm')===PRO.open));
@@ -3718,7 +3764,7 @@ function zmZones(by,tfs,dir,poi,from){
 }
 /* ---- rekomendasi → level, zona, kotak RR, checklist ---- */
 function zmRec(P,style){
-  const sym=P.sym||PRO.sym,f=v=>fmt(v,sym),by=P.by,tfs=zmAvail(P,style),Z=ZMS[style];
+  const sym=PRO.sym,f=v=>fmt(v,sym),by=P.by,tfs=zmAvail(P,style),Z=ZMS[style];
   const rec={style,dir:0,head:'',cls:'',sub:'',lv:[],zn:[],ck:[],box:null,rng:null,s3:null,ev:null,tfs,exec:null,M:null};
   const lv=(p,lab,col,dash,only)=>{if(p!=null&&isFinite(p))rec.lv.push({p,lab,col,dash:dash||[],only:only||null})};
   const rr=(p,e,k)=>(Math.abs(p-e)/k).toFixed(1)+'R';
@@ -3728,9 +3774,7 @@ function zmRec(P,style){
     if(!R){rec.head='Belum ada data Pro Scalping (butuh 1m / 5m)'}
     else{
       rec.dir=R.dir;rec.head=R.label+' · '+R.tf;rec.cls=R.cls;rec.exec=R.tf;const x=by[R.tf];let pl=R.plan,hyp=false;
-      if(!pl&&R.dir&&x){const h=proHyp(x,R.dir);pl={entry:h.entry,sl:h.sl,risk:h.risk,tp1:h.tps[0].p,tp2:h.tps[1].p,tp3:h.tps[2].p};hyp=true;rec.hx=h}
-      rec.blk=null;
-      if(pl&&x&&x.A&&R.dir){const dr=R.dir,e=pl.entry,t1=pl.tp1,c=[];(x.A.obs||[]).forEach(q=>{if(q.mit===null&&q.dir===-dr)c.push({k:'OB',top:q.top,bot:q.bot})});(x.A.fvgs||[]).forEach(q=>{if(q.filled===null&&q.dir===-dr)c.push({k:'FVG',top:q.top,bot:q.bot})});const hit=c.filter(q=>dr>0?(q.top>e&&q.bot<t1):(q.bot<e&&q.top>t1)).sort((u,v)=>dr>0?u.bot-v.bot:v.top-u.top);if(hit.length)rec.blk=hit[0]}
+      if(!pl&&R.dir&&x){const h=proHyp(x,R.dir);pl={entry:h.entry,sl:h.sl,risk:h.risk,tp1:h.tps[0].p,tp2:h.tps[1].p,tp3:h.tps[2].p};hyp=true}
       if(pl){
         const k=hyp?' (skenario)':R.state==='ENTRY'?'':' (belum valid)';
         lv(pl.entry,'ENTRY'+k,ZC.wh,[6,3]);lv(pl.sl,'SL −1R',ZC.dn,[6,3]);
@@ -3779,23 +3823,14 @@ function zmRec(P,style){
     if(M.s3)rec.s3={tf:M.c,t:M.s3.t,p:M.s3.lvl,ok:!!M.s3.conf};
     if(M.ob&&!M.ob.broken){const xe=by[M.e];rec.zn.push({tf:M.e,k:'OB',dir:M.dir,top:M.ob.top,bot:M.ob.bot,t0:xe&&xe.cc[M.ob.created]?xe.cc[M.ob.created].t:null,proj:true,mtf:true,lab:'④ OB '+zmTn(M.e)+(M.ob.clean&&M.ob.strong?' ★':''),plab:'④ OB '+zmTn(M.e)})}
     if(!rec.box&&M.plan){lv(M.plan.entry,'3-STEP ENTRY',ZC.wh,[6,3]);lv(M.plan.sl,'SL',ZC.dn,[6,3]);rec.box={entry:M.plan.entry,sl:M.plan.sl,tp:M.plan.tp,hyp:false};if(!rec.dir)rec.dir=M.dir}
-    rec.ck.push({n:rec.ck.length+1,tf:`3-STEP ${M.id}`,t:`${zmTn(M.h)} sweep → ${zmTn(M.c)} konfirmasi → ${zmTn(M.e)} OB`,ok:(rec.dir&&M.dir&&M.dir!==rec.dir)?false:(M.state==='ENTRY'?true:(M.state==='LIMIT'||M.state==='SIAGA'?null:false)),txt:(rec.dir&&M.dir&&M.dir!==rec.dir?'⚠ BERLAWANAN dgn skenario '+proNm(rec.dir)+' · ':'')+M.label+' · '+M.ok+'/'+(M.steps.length||4)+' langkah'});
+    rec.ck.push({n:rec.ck.length+1,tf:`3-STEP ${M.id}`,t:`${zmTn(M.h)} sweep → ${zmTn(M.c)} konfirmasi → ${zmTn(M.e)} OB`,ok:M.state==='ENTRY'?true:(M.state==='LIMIT'||M.state==='SIAGA'?null:false),txt:M.label+' · '+M.ok+'/'+(M.steps.length||4)+' langkah'});
   }
   /* zona OB/FVG per TF + proyeksi */
   const zs=zmZones(by,tfs,rec.dir,poi,Z.from);
   rec.zn=rec.zn.concat(zs);
   /* searah = eksekusi */
   const dd=tfs.map(t=>({t,d:proDir(by[t])}));
-  if(rec.dir){const ag=dd.filter(q=>q.d===rec.dir).length;rec.ck.push({n:rec.ck.length+1,tf:'SEARAH = EKSEKUSI',t:'semakin banyak TF searah, semakin kuat',ok:dd.some(q=>q.t==='1h'&&q.d&&q.d!==rec.dir)?false:ag===dd.length?true:ag>=Math.ceil(dd.length/2)?null:false,txt:`${ag}/${dd.length} TF searah ${proNm(rec.dir)} → `+dd.map(q=>zmTn(q.t)+' '+(q.d?proAr(q.d):'≈')).join(' · ')})}
-  {const w=[],sf=[],f2=v=>fmt(v,P.sym||PRO.sym),pp2=proPP(P.sym||PRO.sym),dr=rec.dir,h1=by['1h'],h1d=h1?proDir(h1):0,xe=rec.exec&&by[rec.exec];
-  if(dr&&style==='scalp'&&h1d&&h1d!==dr)w.push(`H1 ${proAr(h1d)} melawan ${proNm(dr)}`);
-  if(dr&&rec.M&&rec.M.dir&&rec.M.dir!==dr)w.push(`3-Step ${proNm(rec.M.dir)} berlawanan dgn skenario ${proNm(dr)}`);
-  if(rec.blk)w.push(`TP1 menabrak ${dr>0?'SUPPLY':'DEMAND'} ${rec.blk.k} ${f2(rec.blk.bot)}–${f2(rec.blk.top)}`);
-  if(rec.hx&&rec.hx.far)w.push(`stop struktural ${pp2(rec.hx.risk)} (di belakang swing ${f2(rec.hx.struct)}) > 2.2 ATR: R:R tidak layak`);
-  if(dr&&xe&&xe.A&&xe.a){const lq=(xe.A.swings||[]).filter(q=>q.type===(dr>0?'H':'L')&&(dr>0?q.price>xe.px&&q.price-xe.px<=.8*xe.a:q.price<xe.px&&xe.px-q.price<=.8*xe.a)).sort((u,v)=>v.i-u.i)[0];if(lq)sf.push(`entri menempel ${dr>0?'BSL/high':'SSL/low'} ${f2(lq.price)}: rawan sweep, tunggu sweep+reclaim atau close breakout`)}
-  if((w.length||sf.length)&&rec.sub){const all=w.concat(sf);if(w.length){rec.nogo=true;if(rec.cls==='up'||rec.cls==='dn')rec.cls='warn'}
-    rec.sub=(w.length?'⛔ TIDAK DIREKOMENDASIKAN: ':'⚠ PERHATIAN: ')+all.join(' · ')+' — '+rec.sub;
-    if(w.length&&rec.blk&&rec.exec){const b=rec.blk;rec.sub+=dr>0?` · Syarat BUY: close ${rec.exec} di atas ${f2(b.top)} + retest bertahan; SELL baru valid bila ditolak di ${f2(b.bot)}–${f2(b.top)} + CHoCH ${rec.exec} turun`:` · Syarat SELL: close ${rec.exec} di bawah ${f2(b.bot)} + retest gagal naik; BUY baru valid bila ditolak di ${f2(b.bot)}–${f2(b.top)} + CHoCH ${rec.exec} naik`}}}
+  if(rec.dir){const ag=dd.filter(q=>q.d===rec.dir).length;rec.ck.push({n:rec.ck.length+1,tf:'SEARAH = EKSEKUSI',t:'semakin banyak TF searah, semakin kuat',ok:ag===dd.length?true:ag>=Math.ceil(dd.length/2)?null:false,txt:`${ag}/${dd.length} TF searah ${proNm(rec.dir)} → `+dd.map(q=>zmTn(q.t)+' '+(q.d?proAr(q.d):'≈')).join(' · ')})}
   return rec;
 }
 /* ---- helper gambar ---- */
@@ -3997,7 +4032,7 @@ function zmHeadHTML(rec,style){
   return`<div class="vd ${rec.cls||''}" style="text-align:left">ZOOM-OUT MTF · ${style==='swing'?'PRO SWING':'PRO SCALPING'} · ${esc(rec.head||'–')}<small>${esc(rec.sub||'')}</small></div>`;
 }
 function zmRedraw(root,P,style,rec){
-  const tfs=rec.tfs,hv=ZM.hv,f=v=>fmt(v,(P&&P.sym)||PRO.sym);
+  const tfs=rec.tfs,hv=ZM.hv,f=v=>fmt(v,PRO.sym);
   root.querySelectorAll('canvas.zm-c').forEach(cv=>{
     const t=cv.getAttribute('data-c'),x=P.by[t];if(!x)return;const hx=tfs.indexOf(t)>0?P.by[tfs[tfs.indexOf(t)-1]]:null;
     try{zmDraw(cv,x,t,hx,rec,style)}catch(e){const g=cv.getContext('2d');g.fillStyle='#ef5350';g.font='11px system-ui';g.fillText('chart error: '+e.message,8,18)}
