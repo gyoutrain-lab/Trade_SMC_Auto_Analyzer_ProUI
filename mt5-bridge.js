@@ -31,7 +31,7 @@ const safeEq = (a, b) => { a = Buffer.from(String(a || '')); b = Buffer.from(Str
 
 /* ---------- state ---------- */
 const SYM = new Map();          // nama MT5 -> {bid,ask,t,at,tf:{M1:[[t,o,h,l,c,v]...]}}
-const STAT = { off: null, skew: [], lastIngest: 0, ticks: 0 };
+const STAT = { off: null, skew: [], lastIngest: 0, ticks: 0, needSync: true };
 const clients = new Set();
 
 function entry(s) {
@@ -60,15 +60,22 @@ function applyTick(e, b, a, t) {
 const STATIC = new Set(['index.html', 'sw.js', 'manifest.json', 'favicon.ico', 'favicon-32.png', 'favicon-64.png', 'icon-192.png', 'icon-512.png', 'og-smc-live.gif']);
 const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', json: 'application/json', png: 'image/png', ico: 'image/x-icon', gif: 'image/gif' };
 
+/* Origin: hanya GitHub Pages aplikasi ini, localhost, origin yang sama dengan bridge (mode LAN), atau ALLOW_ORIGINS=a,b */
+const ORIGINS = ['https://gyoutrain-lab.github.io'].concat((process.env.ALLOW_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean));
+function originOk(req) {
+  const o = req.headers.origin; if (!o) return true;            // EA, curl, aplikasi non-browser
+  if (ORIGINS.includes(o)) return true;
+  try { const x = new URL(o); return x.hostname === 'localhost' || x.hostname === '127.0.0.1' || x.hostname === '[::1]' || x.host === req.headers.host; } catch (e) { return false; }
+}
 function cors(res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Private-Network', 'true');
+  const req = res.req, o = req && req.headers.origin;
+  if (o && originOk(req)) { res.setHeader('Access-Control-Allow-Origin', o); res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Allow-Private-Network', 'true'); }
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Bridge-Key');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Cache-Control', 'no-store');
 }
 function send(res, code, obj) { cors(res); res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); }
-function readAllowed(u) { return LOOPBACK || safeEq(u.searchParams.get('k'), KEYS.read); }
+function readAllowed(u, req) { return originOk(req) && (LOOPBACK || safeEq(u.searchParams.get('k'), KEYS.read)); }
 
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
@@ -77,17 +84,19 @@ const server = http.createServer((req, res) => {
   if (u.pathname === '/ingest' && req.method === 'POST') {
     if (!safeEq(req.headers['x-bridge-key'], KEYS.ingest)) return send(res, 401, { ok: false, err: 'kunci ingest salah' });
     let n = 0; const chunks = [];
-    req.on('data', c => { n += c.length; if (n > MAXBODY) { req.destroy(); } else chunks.push(c); });
+    let big = false;
+    req.on('data', c => { if (big) return; n += c.length; if (n > MAXBODY) { big = true; chunks.length = 0; send(res, 413, { ok: false, err: 'payload terlalu besar' }); } else chunks.push(c); });
     req.on('end', () => {
+      if (big) return;
       let j; try { j = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch (e) { return send(res, 400, { ok: false, err: 'JSON rusak' }); }
       try { ingest(j); } catch (e) { return send(res, 400, { ok: false, err: String(e.message) }); }
-      send(res, 200, { ok: true });
+      send(res, 200, { ok: true, resync: STAT.needSync });
     });
     return;
   }
 
   if (req.method === 'GET' && (u.pathname === '/health' || u.pathname === '/symbols' || u.pathname === '/candles' || u.pathname === '/tick')) {
-    if (!readAllowed(u)) return send(res, 401, { ok: false, err: 'read key salah' });
+    if (!readAllowed(u, req)) return send(res, 401, { ok: false, err: 'read key salah atau origin tidak diizinkan' });
     const now = Date.now();
     if (u.pathname === '/health') {
       const sk = STAT.skew.length ? STAT.skew.slice().sort((a, b) => a - b)[STAT.skew.length >> 1] : null;
@@ -125,6 +134,7 @@ function ingest(j) {
   const now = Date.now();
   if (typeof j.off === 'number') STAT.off = j.off;
   STAT.lastIngest = now;
+  if ((j.candles || []).length) STAT.needSync = false;   // sebelum ada candle, EA diminta kirim ulang penuh (resync)
   for (const c of (j.candles || [])) {
     const tf = normTf(c.tf); if (!tf || !c.s || !Array.isArray(c.bars)) continue;
     const bars = c.bars.filter(b => Array.isArray(b) && b.length >= 5 && b.slice(0, 5).every(Number.isFinite));
@@ -152,7 +162,7 @@ function broadcast(msg) { if (!clients.size) return; const f = frame(msg); for (
 server.on('upgrade', (req, socket) => {
   const u = new URL(req.url, 'http://x');
   const key = req.headers['sec-websocket-key'];
-  if (u.pathname !== '/ws' || !key || !readAllowed(u)) { socket.write('HTTP/1.1 400 Bad Request\r\n\r\n'); return socket.destroy(); }
+  if (u.pathname !== '/ws' || !key || !readAllowed(u, req)) { socket.write('HTTP/1.1 400 Bad Request\r\n\r\n'); return socket.destroy(); }
   const acc = crypto.createHash('sha1').update(key + GUID).digest('base64');
   socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + acc + '\r\n\r\n');
   socket.setNoDelay(true); clients.add(socket);
