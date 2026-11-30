@@ -13,12 +13,15 @@ Analisis SMC multi-aset (BOS/CHoCH, OB, FVG, sweep, CRT) per timeframe. Berjalan
 Mode **Smart** memakai MT5 lebih dulu bila URL bridge diisi dan simbolnya ada, lalu otomatis jatuh ke feed lain. Mode **MT5 only** tidak punya fallback.
 
 ## Setup MT5 Bridge (hanya data harga, tanpa order/akun)
-1. Pasang Node.js 16+, lalu jalankan `node mt5-bridge.js`. Konsol mencetak **kunci EA**; kunci tersimpan di `bridge-keys.json` (sudah di `.gitignore`).
-2. MT5: salin `SMC_Bridge.mq5` ke `MQL5/Experts`, compile (F7).
-3. MT5: Tools > Options > Expert Advisors > centang *Allow WebRequest* dan tambah `http://127.0.0.1:8765`.
-4. Pasang EA di satu chart. Isi `BridgeKey` dengan kunci EA, dan `SymbolList` **persis** seperti nama di Market Watch (mis. `XAUUSDm`).
-5. Di aplikasi (menu advanced) isi **MT5 Bridge URL** `http://127.0.0.1:8765`. Badge `MT5 ● live` menandakan tersambung.
-6. Nama simbol broker tidak standar? Isi kolom map: `XAU/USD=GOLD,EUR/USD=EURUSDm`.
+**Panduan langkah demi langkah ada di dalam aplikasi:** klik tombol **🔌 MT5** di header (atau menu ⋯ > *MT5 Bridge setup*). Isi URL/key/map simbol di sana, klik **Tes koneksi**, lalu **Simpan & pakai**.
+
+Ringkasannya:
+1. Pasang Node.js LTS. Taruh `mt5-bridge.js` di satu folder, jalankan `node mt5-bridge.js` (jendela jangan ditutup). Salin **Kunci EA** yang tercetak.
+2. MT5: File > Open Data Folder > MQL5 > Experts, taruh `SMC_Bridge.mq5`, buka di MetaEditor (F4), compile (F7).
+3. MT5: Tools > Options > Expert Advisors > *Allow WebRequest* > tambah `http://127.0.0.1:8765`. Aktifkan tombol Algo Trading.
+4. Seret EA ke satu chart. Inputs: `BridgeKey` = kunci EA, `SymbolList` = nama persis di Market Watch (mis. `XAUUSDm`). Tab Common: Allow Algo Trading.
+5. Di aplikasi: tombol 🔌 MT5 > URL `http://127.0.0.1:8765` > Tes koneksi > Simpan & pakai. Badge `MT5 ● live` di header menandakan tersambung.
+6. Nama simbol broker tidak standar? Isi kolom *Map simbol*: `XAU/USD=GOLD,EUR/USD=EURUSDm`.
 
 Catatan: candle H4/D1 mengikuti batas waktu server broker (sama dengan chart MT5). Waktu dikirim dalam UTC.
 
