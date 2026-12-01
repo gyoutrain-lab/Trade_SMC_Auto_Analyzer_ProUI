@@ -5,28 +5,40 @@ cd /d "%~dp0"
 
 where node >nul 2>nul
 if errorlevel 1 (
-  echo [X] Node.js belum terpasang. Unduh versi LTS dari https://nodejs.org lalu jalankan file ini lagi.
+  echo [GAGAL] Node.js belum terpasang. Pasang dari https://nodejs.org ^(pilih LTS^) lalu jalankan file ini lagi.
+  start https://nodejs.org
   pause
   exit /b 1
 )
+
 if not exist "mt5-bridge.js" (
-  echo [X] File mt5-bridge.js tidak ada di folder ini: %cd%
-  pause
-  exit /b 1
-)
-node --check mt5-bridge.js
-if errorlevel 1 (
-  echo.
-  echo [X] mt5-bridge.js rusak atau bukan file JavaScript. Biasanya karena yang tersimpan adalah halaman web GitHub.
-  echo     Unduh ulang dari tautan "raw" ^(klik kanan - Save link as^) atau pakai file dari paket.
+  echo [GAGAL] mt5-bridge.js tidak ada di folder ini: %~dp0
   pause
   exit /b 1
 )
 
-rem buka aplikasi setelah bridge sempat menyala (hanya bila index.html ada di folder ini)
-if exist "index.html" start "" cmd /c "timeout /t 2 >nul & start http://127.0.0.1:8765/"
+if not defined PORT set PORT=8765
+REM Untuk akses dari HP lewat Wi-Fi, hapus REM di baris berikut:
+REM set HOST=0.0.0.0
 
-node mt5-bridge.js
+:loop
 echo.
-echo [!] Bridge berhenti. Pesan di atas menjelaskan sebabnya.
-pause
+echo === SMC MT5 Bridge  ^(%DATE% %TIME%^) ===
+node mt5-bridge.js
+set EC=%errorlevel%
+if "%EC%"=="98" (
+  echo.
+  echo [BERHENTI] Port %PORT% dipakai program lain. Tutup bridge lama lalu jalankan ulang.
+  pause
+  exit /b 98
+)
+if "%EC%"=="97" (
+  echo.
+  echo [BERHENTI] Port/host tidak diizinkan. Ubah PORT atau HOST di file ini.
+  pause
+  exit /b 97
+)
+echo.
+echo [!] Bridge berhenti ^(kode %EC%^). Mulai ulang otomatis dalam 3 detik. Tutup jendela ini untuk berhenti.
+timeout /t 3 /nobreak >nul
+goto loop
