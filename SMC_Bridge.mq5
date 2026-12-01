@@ -1,232 +1,336 @@
 //+------------------------------------------------------------------+
-//| SMC_Bridge.mq5 - kirim tick + candle MT5 ke bridge lokal          |
-//| HANYA DATA HARGA. EA ini tidak membuka, mengubah, atau menutup    |
-//| order, dan tidak membaca saldo/akun.                              |
+//|                                                   SMC_Bridge.mq5 |
+//|  SMC Auto Analyzer <-> MT5 : kirim HARGA SAJA (tick + candle)    |
+//|  Tidak membuka/mengubah/menutup order, tidak membaca saldo/akun. |
 //+------------------------------------------------------------------+
-#property copyright "SMC Auto Analyzer"
-#property version   "1.01"
-#property description "Mengirim tick dan candle (M1..D1) ke mt5-bridge.js lewat WebRequest. Tanpa fungsi trading."
+#property copyright   "SMC Auto Analyzer"
+#property link        "https://gyoutrain-lab.github.io/Trade_SMC_Auto_Analyzer_ProUI/"
+#property version     "2.00"
+#property description "Kirim tick + candle (M1,M5,M15,H1,H4,D1) ke mt5-bridge.js di PC ini. Hanya data harga."
 
-input string BridgeUrl     = "http://127.0.0.1:8765/ingest";              // alamat bridge
-input string BridgeKey     = "PASTE_KUNCI_DARI_BRIDGE";                  // dari konsol bridge / bridge-keys.json
-input string SymbolList    = "EURJPY,XAUUSD,EURUSD,GBPUSD,USDJPY";       // pisahkan koma, tulis PERSIS seperti di Market Watch broker
-input int    HistoryBars   = 500;                                         // jumlah candle per timeframe
-input int    PushMs        = 500;                                         // interval kirim (ms)
-input int    ResyncSec     = 120;                                         // kirim ulang penuh tiap N detik (penyembuh drift)
+input string BridgeKey   = "";                        // Kunci EA: salin dari jendela mt5-bridge.js
+input string SymbolList  = "";                        // Nama simbol PERSIS seperti Market Watch, pisah koma. Kosong = simbol chart ini
+input string BridgeUrl   = "http://127.0.0.1:8765";   // Harus sama dengan URL di Tools > Options > Expert Advisors
+input int    HistoryBars = 1000;                      // Jumlah candle riwayat per timeframe (min 100)
+input int    TimerMs     = 250;                       // Interval kirim tick (ms)
 
 #define NTF 6
 ENUM_TIMEFRAMES TFS[NTF] = {PERIOD_M1, PERIOD_M5, PERIOD_M15, PERIOD_H1, PERIOD_H4, PERIOD_D1};
 string          TFN[NTF] = {"M1", "M5", "M15", "H1", "H4", "D1"};
 
-string   g_sym[];
-int      g_n = 0;
-datetime g_lastBar[];
-datetime g_lastFull[];
-long     g_lastMsc[];
-int      g_okCount = 0, g_failCount = 0;
-string   g_status = "";
-bool     g_resync = false;
+string   g_sym[];          // simbol aktif
+long     g_lastMsc[];      // time_msc tick terakhir yang sudah dikirim
+bool     g_full[];         // [simbol*NTF + tf] riwayat penuh sudah dikirim?
+int      g_n        = 0;
+string   g_url      = "";
+ulong    g_nextBars = 0;   // kapan kirim update candle berikutnya
+ulong    g_nextSync = 0;   // kapan sinkron ulang riwayat penuh
+ulong    g_retryAt  = 0;   // jeda setelah gagal
+ulong    g_nextUi   = 0;
+bool     g_wasFail  = false;
+int      g_okCnt    = 0;
+long     g_tickCnt  = 0;
+string   g_err      = "";
+string   g_lastOk   = "";
+string   g_lastLog  = "";
 
 //+------------------------------------------------------------------+
-long ServerOffsetSec()
+bool SafeName(const string s)
   {
-   // selisih jam server broker terhadap UTC, dibulatkan ke 15 menit
-   double d = (double)(TimeTradeServer() - TimeGMT());
-   return (long)(MathRound(d / 900.0) * 900.0);
+   int n = StringLen(s);
+   if(n < 1 || n > 40) return(false);
+   for(int i = 0; i < n; i++)
+     {
+      ushort c = StringGetCharacter(s, i);
+      bool ok = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                c == '.' || c == '_' || c == '#' || c == '@' || c == '&' || c == '$' ||
+                c == '!' || c == '%' || c == '+' || c == '-';
+      if(!ok) return(false);
+     }
+   return(true);
   }
-
+//+------------------------------------------------------------------+
+int IndexOf(const string s)
+  {
+   for(int i = 0; i < g_n; i++)
+      if(g_sym[i] == s) return(i);
+   return(-1);
+  }
+//+------------------------------------------------------------------+
+void ResetFull()
+  {
+   int total = g_n * NTF;
+   for(int i = 0; i < total; i++) g_full[i] = false;
+  }
+//+------------------------------------------------------------------+
+// selisih waktu server - UTC (detik), dibulatkan ke 15 menit
+long ServerOffset(long &wobbleSec)
+  {
+   long raw = (long)(TimeTradeServer() - TimeGMT());
+   long rounded = (long)MathRound((double)raw / 900.0) * 900;
+   wobbleSec = raw - rounded;
+   return(rounded);
+  }
 //+------------------------------------------------------------------+
 int OnInit()
   {
-   string parts[];
-   int cnt = StringSplit(SymbolList, ',', parts);
-   if(cnt <= 0)
+   g_url = BridgeUrl;
+   StringTrimLeft(g_url);
+   StringTrimRight(g_url);
+   while(StringLen(g_url) > 0 && StringSubstr(g_url, StringLen(g_url) - 1, 1) == "/")
+      g_url = StringSubstr(g_url, 0, StringLen(g_url) - 1);
+
+   string key = BridgeKey;
+   StringTrimLeft(key);
+   StringTrimRight(key);
+   if(StringLen(key) == 0)
      {
-      Print("SymbolList kosong.");
-      return INIT_PARAMETERS_INCORRECT;
+      Print("SMC_Bridge: BridgeKey kosong. Salin 'Kunci EA (BridgeKey)' dari jendela mt5-bridge.js ke tab Inputs.");
+      Comment("SMC_Bridge | BridgeKey KOSONG - isi di tab Inputs");
+      return(INIT_PARAMETERS_INCORRECT);
      }
-   ArrayResize(g_sym, cnt);
-   g_n = 0;
+   if(StringLen(g_url) < 8)
+     {
+      Print("SMC_Bridge: BridgeUrl tidak valid.");
+      return(INIT_PARAMETERS_INCORRECT);
+     }
+
+   string raw = SymbolList;
+   StringTrimLeft(raw);
+   StringTrimRight(raw);
+   if(StringLen(raw) == 0) raw = _Symbol;
+   StringReplace(raw, ";", ",");
+   StringReplace(raw, "\r", ",");
+   StringReplace(raw, "\n", ",");
+
+   string parts[];
+   int cnt = StringSplit(raw, (ushort)',', parts);
    for(int i = 0; i < cnt; i++)
      {
       string s = parts[i];
       StringTrimLeft(s);
       StringTrimRight(s);
-      if(s == "")
-         continue;
-      if(!SymbolSelect(s, true))
+      if(StringLen(s) == 0) continue;
+      if(!SafeName(s))
         {
-         Print("Simbol tidak ditemukan di broker: ", s, " (lewati). Cek nama persis di Market Watch.");
+         PrintFormat("SMC_Bridge: nama simbol '%s' dilewati (karakter tidak didukung).", s);
          continue;
         }
+      if(IndexOf(s) >= 0) continue;
+      if(!SymbolSelect(s, true))
+        {
+         PrintFormat("SMC_Bridge: simbol '%s' TIDAK ADA di server broker. Cek penulisan persis di Market Watch (huruf besar/kecil, akhiran m/.a/.r).", s);
+         continue;
+        }
+      ArrayResize(g_sym, g_n + 1);
       g_sym[g_n] = s;
       g_n++;
      }
    if(g_n == 0)
      {
-      Print("Tidak ada simbol valid.");
-      return INIT_PARAMETERS_INCORRECT;
+      Print("SMC_Bridge: tidak ada simbol valid di SymbolList.");
+      Comment("SMC_Bridge | tidak ada simbol valid - cek SymbolList");
+      return(INIT_PARAMETERS_INCORRECT);
      }
-   ArrayResize(g_sym, g_n);
-   ArrayResize(g_lastBar, g_n * NTF);
-   ArrayResize(g_lastFull, g_n * NTF);
-   ArrayResize(g_lastMsc, g_n);
-   for(int j = 0; j < g_n * NTF; j++)
-     {
-      g_lastBar[j] = 0;
-      g_lastFull[j] = 0;
-     }
-   for(int j = 0; j < g_n; j++)
-      g_lastMsc[j] = 0;
-   EventSetMillisecondTimer(MathMax(100, PushMs));
-   Print("SMC_Bridge aktif untuk ", g_n, " simbol -> ", BridgeUrl);
-   return INIT_SUCCEEDED;
-  }
 
+   ArrayResize(g_lastMsc, g_n);
+   ArrayInitialize(g_lastMsc, 0);
+   ArrayResize(g_full, g_n * NTF);
+   ResetFull();
+
+   ulong now = GetTickCount64();
+   g_nextBars = now;
+   g_nextSync = now + 20000;   // sinkron ulang awal (riwayat broker kadang belum lengkap saat start)
+   g_retryAt  = 0;
+
+   if(!EventSetMillisecondTimer(MathMax(50, TimerMs)))
+     {
+      Print("SMC_Bridge: gagal membuat timer.");
+      return(INIT_FAILED);
+     }
+   PrintFormat("SMC_Bridge: %d simbol -> %s (hanya data harga).", g_n, g_url);
+   Comment("SMC_Bridge | " + IntegerToString(g_n) + " simbol | menghubungkan...");
+   return(INIT_SUCCEEDED);
+  }
 //+------------------------------------------------------------------+
 void OnDeinit(const int reason)
   {
    EventKillTimer();
    Comment("");
   }
-
 //+------------------------------------------------------------------+
-string BarsJson(const string s, const ENUM_TIMEFRAMES tf, const string tfn, const long off)
+// tambahkan tick baru simbol i ke 'out'; kembalikan jumlah tick
+int GatherTicks(const int i, const long off, string &out)
+  {
+   string s = g_sym[i];
+   int dg = (int)SymbolInfoInteger(s, SYMBOL_DIGITS);
+   int added = 0;
+   MqlTick arr[];
+
+   if(g_lastMsc[i] > 0)
+     {
+      int c = CopyTicksRange(s, arr, COPY_TICKS_INFO, (ulong)(g_lastMsc[i] + 1), 0);
+      if(c > 0)
+        {
+         int from = (c > 300) ? c - 300 : 0;
+         for(int k = from; k < c; k++)
+           {
+            if(arr[k].bid <= 0) continue;
+            double ask = (arr[k].ask > 0) ? arr[k].ask : arr[k].bid;
+            if(StringLen(out) > 0) out += ",";
+            out += "{\"s\":\"" + s + "\",\"b\":" + DoubleToString(arr[k].bid, dg) +
+                   ",\"a\":" + DoubleToString(ask, dg) +
+                   ",\"t\":" + IntegerToString((long)arr[k].time_msc - off * 1000) + "}";
+            added++;
+           }
+         g_lastMsc[i] = (long)arr[c - 1].time_msc;
+        }
+     }
+   if(added == 0)
+     {
+      MqlTick t;
+      if(SymbolInfoTick(s, t) && t.bid > 0 && (long)t.time_msc != g_lastMsc[i])
+        {
+         double ask2 = (t.ask > 0) ? t.ask : t.bid;
+         if(StringLen(out) > 0) out += ",";
+         out += "{\"s\":\"" + s + "\",\"b\":" + DoubleToString(t.bid, dg) +
+                ",\"a\":" + DoubleToString(ask2, dg) +
+                ",\"t\":" + IntegerToString((long)t.time_msc - off * 1000) + "}";
+         g_lastMsc[i] = (long)t.time_msc;
+         added++;
+        }
+     }
+   return(added);
+  }
+//+------------------------------------------------------------------+
+// JSON candle satu simbol/TF. ready=false bila riwayat belum siap.
+string BarsJson(const int i, const int tfi, const int count, const bool full, const long off, bool &ready)
   {
    MqlRates r[];
-   ArraySetAsSeries(r, false);
-   int n = CopyRates(s, tf, 0, HistoryBars, r);
-   if(n < 50)
-      return "";
-   int dg = (int)SymbolInfoInteger(s, SYMBOL_DIGITS);
-   string o = "{\"s\":\"" + s + "\",\"tf\":\"" + tfn + "\",\"bars\":[";
-   for(int i = 0; i < n; i++)
-     {
-      if(i > 0)
-         o += ",";
-      o += "[" + IntegerToString(((long)r[i].time - off) * 1000) + "," +
-           DoubleToString(r[i].open, dg) + "," + DoubleToString(r[i].high, dg) + "," +
-           DoubleToString(r[i].low, dg) + "," + DoubleToString(r[i].close, dg) + "," +
-           IntegerToString(r[i].tick_volume) + "]";
-     }
-   o += "]}";
-   return o;
-  }
+   ArraySetAsSeries(r, false);                 // indeks 0 = paling lama
+   int c = CopyRates(g_sym[i], TFS[tfi], 0, count, r);
+   ready = (c > 0);
+   if(c <= 0) return("");
+   if(full && c < 30) { ready = false; return(""); }
 
+   int dg = (int)SymbolInfoInteger(g_sym[i], SYMBOL_DIGITS);
+   string s = "{\"s\":\"" + g_sym[i] + "\",\"tf\":\"" + TFN[tfi] + "\"";
+   if(full) s += ",\"full\":true";
+   s += ",\"d\":[";
+   for(int k = 0; k < c; k++)
+     {
+      if(k > 0) s += ",";
+      s += "[" + IntegerToString(((long)r[k].time - off) * 1000) + "," +
+           DoubleToString(r[k].open, dg) + "," + DoubleToString(r[k].high, dg) + "," +
+           DoubleToString(r[k].low, dg) + "," + DoubleToString(r[k].close, dg) + "," +
+           IntegerToString((long)r[k].tick_volume) + "]";
+     }
+   s += "]}";
+   return(s);
+  }
 //+------------------------------------------------------------------+
-bool Post(const string ticks, const string candles, const long off)
+int Post(const string body, string &resp)
   {
-   string body = "{\"off\":" + IntegerToString(off) + ",\"ticks\":[" + ticks + "],\"candles\":[" + candles + "]}";
-   char data[], res[];
+   char data[];
+   char res[];
    string rh;
-   int len = StringToCharArray(body, data, 0, StringLen(body), CP_UTF8);
-   ArrayResize(data, len);
-   string headers = "Content-Type: application/json\r\nX-Bridge-Key: " + BridgeKey + "\r\n";
+   int n = StringToCharArray(body, data, 0, WHOLE_ARRAY, CP_UTF8);
+   if(n > 0) ArrayResize(data, n - 1);          // buang terminator nol
+   string hdr = "Content-Type: application/json\r\nX-Key: " + BridgeKey + "\r\n";
    ResetLastError();
-   int code = WebRequest("POST", BridgeUrl, headers, 4000, data, res, rh);
+   int code = WebRequest("POST", g_url + "/ingest", hdr, 3000, data, res, rh);
    if(code == -1)
      {
       int e = GetLastError();
-      g_failCount++;
-      if(e == 4014)
-         g_status = "WebRequest DIBLOKIR: tambahkan " + BridgeUrl + " di Tools > Options > Expert Advisors > Allow WebRequest";
+      if(e == 4060 || e == 4014)
+         g_err = "URL belum diizinkan: Tools>Options>Expert Advisors>Add new URL: " + g_url;
       else
-         g_status = "WebRequest gagal, error " + IntegerToString(e) + " (bridge sudah jalan?)";
-      return false;
+         g_err = "bridge tidak terjangkau (err " + IntegerToString(e) + "), cek jendela node mt5-bridge.js";
+      resp = "";
+      return(-1);
      }
-   if(code != 200)
-     {
-      g_failCount++;
-      g_status = "Bridge menolak (HTTP " + IntegerToString(code) + "). Cek BridgeKey.";
-      return false;
-     }
-   g_okCount++;
-   g_status = "OK";
-   string rs = CharArrayToString(res, 0, WHOLE_ARRAY, CP_UTF8);
-   if(StringFind(rs, "\"resync\":true") >= 0)
-      g_resync = true;     // bridge baru restart: kirim ulang semua candle
-   return true;
+   resp = CharArrayToString(res, 0, WHOLE_ARRAY, CP_UTF8);
+   if(code == 401)       g_err = "BridgeKey salah (cocokkan dengan jendela bridge)";
+   else if(code != 200)  g_err = "bridge membalas HTTP " + IntegerToString(code);
+   return(code);
   }
-
 //+------------------------------------------------------------------+
-void MarkSent(const int &ix[], const datetime &bt[], const int n, const datetime now)
+void UpdateUi(const ulong now)
   {
-   for(int i = 0; i < n; i++)
-     {
-      g_lastBar[ix[i]] = bt[i];
-      g_lastFull[ix[i]] = now;
-     }
+   if(now < g_nextUi) return;
+   g_nextUi = now + 1000;
+   if(StringLen(g_err) > 0)
+      Comment("SMC_Bridge | " + IntegerToString(g_n) + " simbol | ERROR: " + g_err);
+   else
+      Comment("SMC_Bridge | " + IntegerToString(g_n) + " simbol | OK " + g_lastOk +
+              " | tick " + IntegerToString(g_tickCnt));
   }
-
 //+------------------------------------------------------------------+
 void OnTimer()
   {
-   long off = ServerOffsetSec();
-   string ticks = "", candles = "";
-   datetime nowSrv = TimeTradeServer();
-   int pIx[];
-   datetime pBt[];
-   int pn = 0;
-   ArrayResize(pIx, g_n * NTF);
-   ArrayResize(pBt, g_n * NTF);
+   ulong now = GetTickCount64();
+   if(now < g_retryAt) { UpdateUi(now); return; }
 
-   for(int i = 0; i < g_n; i++)
+   long wobble = 0;
+   long off = ServerOffset(wobble);
+
+   string ticks = "";
+   int nt = 0;
+   for(int i = 0; i < g_n; i++) nt += GatherTicks(i, off, ticks);
+
+   string bars = "";
+   if(now >= g_nextBars)
      {
-      string s = g_sym[i];
-      MqlTick tk;
-      if(SymbolInfoTick(s, tk))
-        {
-         if(tk.time_msc != g_lastMsc[i] && tk.bid > 0)
+      g_nextBars = now + 1000;
+      if(now >= g_nextSync) { ResetFull(); g_nextSync = now + 600000; }   // koreksi riwayat tiap 10 menit
+      int budget = 3;                                                     // batasi kiriman riwayat penuh per detik
+      for(int i = 0; i < g_n; i++)
+         for(int t = 0; t < NTF; t++)
            {
-            g_lastMsc[i] = tk.time_msc;
-            int dg = (int)SymbolInfoInteger(s, SYMBOL_DIGITS);
-            if(ticks != "")
-               ticks += ",";
-            ticks += "{\"s\":\"" + s + "\",\"b\":" + DoubleToString(tk.bid, dg) + ",\"a\":" + DoubleToString(tk.ask, dg) +
-                     ",\"t\":" + IntegerToString(tk.time_msc - off * 1000) + "}";
+            int idx = i * NTF + t;
+            bool ready = false;
+            string js = "";
+            if(!g_full[idx])
+              {
+               if(budget <= 0) continue;
+               js = BarsJson(i, t, MathMax(100, HistoryBars), true, off, ready);
+               if(ready) { g_full[idx] = true; budget--; }
+              }
+            else
+               js = BarsJson(i, t, 3, false, off, ready);
+            if(StringLen(js) == 0) continue;
+            if(StringLen(bars) > 0) bars += ",";
+            bars += js;
            }
-        }
-
-      for(int k = 0; k < NTF; k++)
-        {
-         int ix = i * NTF + k;
-         datetime bt = iTime(s, TFS[k], 0);
-         if(bt == 0)
-            continue;
-         bool need = (bt != g_lastBar[ix]) || (nowSrv - g_lastFull[ix] >= ResyncSec);
-         if(!need)
-            continue;
-         string js = BarsJson(s, TFS[k], TFN[k], off);
-         if(js == "")
-            continue;      // riwayat belum siap, coba lagi di timer berikutnya
-         if(candles != "")
-            candles += ",";
-         candles += js;
-         pIx[pn] = ix;      // ditandai terkirim HANYA bila Post sukses
-         pBt[pn] = bt;
-         pn++;
-         if(StringLen(candles) > 250000)
-           {
-            if(Post("", candles, off))   // kirim bertahap agar paket tidak terlalu besar
-               MarkSent(pIx, pBt, pn, nowSrv);
-            candles = "";
-            pn = 0;
-           }
-        }
      }
 
-   if(ticks != "" || candles != "")
+   if(nt == 0 && StringLen(bars) == 0) { UpdateUi(now); return; }
+
+   string body = "{\"gmt\":" + IntegerToString((long)TimeGMT() * 1000) +
+                 ",\"off\":" + IntegerToString(off) +
+                 ",\"skew\":" + IntegerToString(wobble * 1000) +
+                 ",\"ticks\":[" + ticks + "],\"bars\":[" + bars + "]}";
+
+   string resp = "";
+   int code = Post(body, resp);
+   if(code == 200)
      {
-      if(Post(ticks, candles, off))
-         MarkSent(pIx, pBt, pn, nowSrv);
+      if(g_wasFail || StringFind(resp, "\"resync\":true") >= 0) { ResetFull(); g_nextBars = 0; }
+      g_wasFail = false;
+      g_err = "";
+      g_lastLog = "";
+      g_okCnt++;
+      g_tickCnt += nt;
+      g_lastOk = TimeToString(TimeLocal(), TIME_SECONDS);
      }
-   if(g_resync)
+   else
      {
-      ArrayInitialize(g_lastBar, 0);
-      ArrayInitialize(g_lastFull, 0);
-      g_resync = false;
+      g_wasFail = true;                               // bridge mungkin restart: kirim ulang riwayat saat pulih
+      g_retryAt = now + 2000;
+      if(StringLen(g_err) > 0 && g_err != g_lastLog) { g_lastLog = g_err; PrintFormat("SMC_Bridge: %s", g_err); }
      }
-
-   Comment("SMC_Bridge | ", g_n, " simbol | OK ", g_okCount, " / gagal ", g_failCount, " | ", g_status);
+   UpdateUi(now);
   }
+//+------------------------------------------------------------------+
+void OnTick() { }   // semua kerja lewat timer (tetap jalan saat pasar tutup)
 //+------------------------------------------------------------------+
