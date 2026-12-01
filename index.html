@@ -543,6 +543,7 @@ const PRE={'Small equity · Low-risk forex (calm pairs, tight spreads)':'EUR/USD
 'Energy & macro proxies (ETF)':'USO,TLT,UUP,GDX'};
 const decs=p=>p>=1000?2:p>=100?3:p>=1?4:6;
 const fmt=(p,s)=>(p==null||isNaN(p))?'–':p.toFixed(INFO(s||S.cur||S.sym,Math.abs(p)).dec);
+const fmt0=fmt;
 /* typical standard-account spreads (price units) for the calm pairs; replace with your broker's real spread when it differs */
 const FXS={'EUR/USD':.00012,'EUR/GBP':.00014,'EUR/CHF':.00016,'USD/CHF':.00016,'AUD/USD':.00015,'NZD/USD':.00018,'USD/CAD':.00018,'AUD/NZD':.00025};
 const INFO=(s,p=1)=>{s=(s||'').toUpperCase();
@@ -1292,7 +1293,7 @@ function resize(){
   cv.width=r.width*dpr;cv.height=r.height*dpr;cv.style.width=r.width+'px';cv.style.height=r.height+'px';W=r.width;Hh=r.height;draw();
 }
 window.addEventListener('resize',resize);
-function draw(){
+function draw(){const fmt=(p,s)=>fmt0(p,s||S.sym);
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#0b0f17';ctx.fillRect(0,0,W,Hh);
   const c=S.candles,A=S.A;if(!c.length||!A)return;
   const ml=4,mr=(W<600?58:74),mt=8,mb=24,pw=W-ml-mr,ph=Hh-mt-mb,PAD=8,end=c.length-S.offset,start=end-S.count,bw=pw/(S.count+PAD);
@@ -3237,7 +3238,7 @@ function proEvents(E,rows,upd,emit){
    else if(t>=last.t-per){if(p>last.h)last.h=p;if(p<last.l)last.l=p;last.c=p}
    else return;
    const pc=S._pc,ch=pc?(p-pc)/pc*100:0,el=$('#px');
-   if(el)el.innerHTML=`${fmt(p)} <span class="${ch>=0?'up':'dn'}" style="font-size:12px">${ch>=0?'+':''}${ch.toFixed(2)}%</span>`;
+   if(el)el.innerHTML=`${fmt(p,S.sym)} <span class="${ch>=0?'up':'dn'}" style="font-size:12px">${ch>=0?'+':''}${ch.toFixed(2)}%</span>`;
    draw();
   }catch(e){}
  };
