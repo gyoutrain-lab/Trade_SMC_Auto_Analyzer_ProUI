@@ -684,7 +684,7 @@ async function feedTest(){
   const m=out.join('\n')+'\n\n'+v+'\nPage: '+location.protocol+'//'+(location.host||'(local file)');setSrc('Feed test done','');log(m.replace(/\n+/g,' | '));try{alert(m)}catch(e){}}
 $('#netChk').addEventListener('click',feedTest);
 /* ===== MT5 BRIDGE (lokal, data harga saja): candle + tick dari EA SMC_Bridge.mq5 lewat mt5-bridge.js ===== */
-const MT={err:'',list:null,at:0,ws:null,wu:'',px:{},sub:null,rc:0,tm:null,off:0,
+const MT={err:'',list:null,at:0,ws:null,wu:'',px:{},sub:null,hooks:[],rm:{},rc:0,tm:null,off:0,
  tf:{'1m':'M1','5m':'M5','15m':'M15','1h':'H1','4h':'H4','1d':'D1'},
  base:()=>(($('#mtu')&&$('#mtu').value)||'').trim().replace(/\/+$/,''),
  key:()=>(($('#mtk')&&$('#mtk').value)||'').trim(),
@@ -710,7 +710,7 @@ const MT={err:'',list:null,at:0,ws:null,wu:'',px:{},sub:null,rc:0,tm:null,off:0,
   const u=MT.wsUrl();if(MT.ws&&MT.wu===u&&MT.ws.readyState<2)return;MT.stop();
   let w;try{w=new WebSocket(u)}catch(e){return}MT.ws=w;MT.wu=u;
   w.onopen=()=>{MT.rc=0;MT.badge()};
-  w.onmessage=m=>{try{const j=JSON.parse(m.data);if(j.type==='tick'){MT.px[j.s]={b:j.b,a:j.a,t:j.t,at:Date.now()};if(MT.sub)MT.sub(j.s,j.b,j.t)}}catch(e){}};
+  w.onmessage=m=>{try{const j=JSON.parse(m.data);if(j.type==='tick'){MT.px[j.s]={b:j.b,a:j.a,t:j.t,at:Date.now()};if(MT.sub)MT.sub(j.s,j.b,j.t);for(const h of MT.hooks)try{h(j.s,j.b,j.t)}catch(e){}}}catch(e){}};
   w.onclose=()=>{if(MT.ws===w){MT.ws=null;MT.wu='';MT.badge();clearTimeout(MT.tm);MT.tm=setTimeout(()=>MT.conn(),Math.min(3e4,2e3*(++MT.rc)))}};
   w.onerror=()=>{}},
  badge(){const b=$('#mtst');if(!b)return;const m=MT.mode(),on=!!MT.base()&&(m==='auto'||m==='mt5');b.hidden=!on;if(!on)return;
@@ -723,6 +723,7 @@ async function mtTd(sym,tf,force,abort){const k='mt:'+sym+'|'+tf,c=cache.get(k);
   const lf=d[d.length-1].t+TFMS[tf]>Date.now(),cd=lf?d.slice(0,-1):d,ag=j.ageMs;
   cd.lv=lf?d[d.length-1]:null;cd.px=j.bid>0?j.bid:d[d.length-1].c;cd.stale=false;
   cd.src='MT5 · '+e.s+(ag>12e4?' · idle '+Math.round(ag/6e4)+'m':'');MT.err='';MT.badge();cache.set(k,{at:Date.now(),d:cd});return cd}
+(()=>{const _r=MT.res;MT.res=async function(s){const e=await _r.call(MT,s);MT.rm[String(s).toUpperCase()]=e?e.s:null;return e}})();
 const DS=()=>{const v=($('#dsrc')&&$('#dsrc').value)||'auto';return v==='auto'&&TDK()?'smart':v};
 async function td(sym,tf,force,abort){if(TFMS[tf]<6e4)return tkData(sym,tf);
   if(MT.use(sym,tf)){try{return await mtTd(sym,tf,force,abort)}catch(e){if(e&&e.message==='superseded')throw e;MT.fail(e);if(MT.mode()==='mt5')throw e}}
@@ -1616,7 +1617,7 @@ async function load(force){
   if(live&&LT[tf]&&$('#lyCV').checked)try{const lf=await td(sym,LT[tf],false,()=>tok!==S.tok);S.cp=cprofile(S.candles,lf.lv?lf.concat([lf.lv]):lf,tf)}catch(e){}
   const sg0=S.sig;
   if(live&&sg0.entry!=null&&sg0.inZone&&LT[tf])try{const ld=await td(sym,LT[tf],false,()=>tok!==S.tok),la=analyze(ld,n),e=la.events[la.events.length-1],tt=sg0.tapT||0;sg0.conf=!!(e&&e.dir===sg0.dir&&e.real&&ld.length-1-e.idx<=12&&ld[e.idx].t>=tt-TFMS[tf]/2)}catch(x){}
-  if(tok!==S.tok)return;const lc=S.candles[S.candles.length-1],pc=data[Math.max(0,data.length-25)].c,chg=(lc.c-pc)/pc*100;
+  if(tok!==S.tok)return;const lc=S.candles[S.candles.length-1],pc=data[Math.max(0,data.length-25)].c,chg=(lc.c-pc)/pc*100;S._pc=pc;
   $('#px').innerHTML=`${fmt(lc.c)} <span class="${chg>=0?'up':'dn'}" style="font-size:12px">${chg>=0?'+':''}${chg.toFixed(2)}%</span>`;
   const key=sym+tf+S.sig.status+'|'+(S.sig.entry!=null?fmt(S.sig.entry):'')+(S.sig.conf?'|C':'')+(S.sig.react?'|R':'');
   if(S.lastKey!==null&&key!==S.lastKey){const m=`${sym} ${tf}: ${S.sig.status}${S.sig.entry!=null?' @ '+fmt(S.sig.entry):''}`;log(m);if(S.sig.entry!=null&&S.sig.verified)notify(m)}
@@ -2678,7 +2679,7 @@ async function bbAlignRun(sym){
   if(!KEY()){S.alErr[sym]='Masukkan API key Twelve Data dulu.';if(p)p.textContent='enter API key';redraw();return}
   S.alBusy[sym]='memuat…';delete S.alErr[sym];redraw();
   try{
-    const useT=BN.ok(sym),R=await bbRows(sym,useT,t=>{S.alBusy[sym]='memuat '+t+'…';if(p)p.textContent=`Konfluensi ${sym}: memuat ${t}…`;const td=document.querySelector('td[data-alc="'+(window.CSS&&CSS.escape?CSS.escape(sym):sym)+'"]');if(td)td.innerHTML=bbAlignInner(sym)});
+    const useT=BN.ok(sym)&&!MT.use(sym,'1m'),R=await bbRows(sym,useT,t=>{S.alBusy[sym]='memuat '+t+'…';if(p)p.textContent=`Konfluensi ${sym}: memuat ${t}…`;const td=document.querySelector('td[data-alc="'+(window.CSS&&CSS.escape?CSS.escape(sym):sym)+'"]');if(td)td.innerHTML=bbAlignInner(sym)});
     if(R.err){S.alErr[sym]=R.err;if(p)p.textContent=R.err;return}
     const bal=+($('#bal')?$('#bal').value:0)||0;S.alCache=S.alCache||{};S.alCache[sym]={al:bbAlign(R.rows,bal),t:Date.now(),miss:R.miss};
     if(p)p.textContent=`Konfluensi ${sym} selesai`;
@@ -2741,7 +2742,7 @@ function lvAdd(sym){
   LVS[sym]=E;LVC.q=LVC.q.then(()=>lvLoad(E)).catch(()=>{E.loading=false});
 }
 async function lvLoad(E){
-  const sym=E.sym,useT=BN.ok(sym);if(E.dead)return;
+  const sym=E.sym,useT=BN.ok(sym)&&!MT.use(sym,'1m');if(E.dead)return;
   const say=m=>{if(sym===S.sym&&$('#bbm'))$('#bbm').textContent=m};
   try{if(typeof useCr==='function'&&useCr(0)+7>CRL()-30){E.err='Kredit harian hampir habis: live tidak dimulai untuk '+sym;E.loading=false;return}}catch(e){}
   if(useT)try{await tsEnsure(Object.keys(LVS).filter(s=>BN.ok(s)),[15,30])}catch(e){}
@@ -2754,12 +2755,12 @@ async function lvLoad(E){
   }
   const d1=L['1m']||L['5m']||L['15m']||L['1h']||L['4h']||L['1d'];if(!d1){E.err='data kosong';E.loading=false;return}
   E.L=L;E.miss=miss;E.px=d1.lv?d1.lv.c:d1.d[d1.d.length-1].c;E.pxT=Date.now();E.ready=true;E.loading=false;E.ev=-1;
-  E.feed=useT?'Binance WebSocket · real-time':'polling ±5 detik (tick gratis hanya XAU/XAG/XPT/BTC/ETH)';
+  E.feed=useT?'Binance WebSocket · real-time':MT.use(sym,'1m')?'MT5 Bridge · tick real-time':'polling ±5 detik (tick gratis hanya XAU/XAG/XPT/BTC/ETH)';
 }
 function lvMake(t,d){const last=d[d.length-1],per=TFMS[t],lv=d.lv?{...d.lv}:{t:last.t+per,o:last.c,h:last.c,l:last.c,c:last.c,v:0};return{d:d.slice(),lv,dirty:true,A:null,K:null,sg:null,htf:null}}
 async function lvPollLoop(){
   if(document.hidden)return;
-  const list=Object.values(LVS).filter(E=>E.ready&&!BN.ok(E.sym));if(!list.length)return;
+  const list=Object.values(LVS).filter(E=>E.ready&&(!BN.ok(E.sym)||MT.use(E.sym,'1m')));if(!list.length)return;
   const E=list[LVC.rr++%list.length];
   try{if(!mkt(E.sym).open)return;if(typeof useCr==='function'&&useCr(0)>=CRL()-30)return;const p=await livePx(E.sym);if(p>0&&!E.dead)lvTick(E,p,Date.now())}catch(e){}
 }
@@ -3218,13 +3219,42 @@ function proEvents(E,rows,upd,emit){
   if(b.started&&sw&&sw.plan)emit('ENTRY',`PRO SWING ${proNm(sw.dom)} @ ${f(E.px)} · E ${f(sw.plan.entry)} · SL ${f(sw.plan.sl)} · TP1 ${f(sw.plan.t1.p)} · TP2 ${f(sw.plan.t2.p)}`,{kind:'ENTRY',dir:sw.dom,tf:'15m'},true);
   if(b.ended)emit('BATAL','PRO SWING entry tidak lagi valid',null,false);
 }
+/* ===== MT5 TICK LIVE -> CANDLE CHART (r12.1) =====
+   Setiap tick dari bridge (WebSocket) langsung menggerakkan candle terakhir (close/high/low) dan label harga,
+   tanpa menunggu reload. Saat tick melewati batas candle, candle baru dibuat dan data MT5 dimuat ulang sekali
+   (agar analisis memakai candle yang sudah tutup). Tidak butuh Binance, Twelve Data atau key apa pun. */
+(()=>{
+ let pend=null,raf=0,nl=0;
+ const apply=()=>{raf=0;const q=pend;pend=null;if(!q)return;
+  try{
+   const tf=$('#tf').value,per=TFMS[tf];
+   if(!(per>=6e4)||S.demo||S.mode==='csv'||!S.candles||!S.candles.length)return;
+   if(!/^MT5/.test(($('#src')&&$('#src').textContent)||''))return;
+   const p=q.p,t=q.t,last=S.candles[S.candles.length-1];
+   if(t>=last.t+per){
+    const k=Math.floor((t-last.t)/per);S.candles.push({t:last.t+k*per,o:p,h:p,l:p,c:p,v:0});
+    clearTimeout(nl);nl=setTimeout(()=>{try{load(true)}catch(e){}},1500)}
+   else if(t>=last.t-per){if(p>last.h)last.h=p;if(p<last.l)last.l=p;last.c=p}
+   else return;
+   const pc=S._pc,ch=pc?(p-pc)/pc*100:0,el=$('#px');
+   if(el)el.innerHTML=`${fmt(p)} <span class="${ch>=0?'up':'dn'}" style="font-size:12px">${ch>=0?'+':''}${ch.toFixed(2)}%</span>`;
+   draw();
+  }catch(e){}
+ };
+ MT.hooks.push((s,p,t)=>{
+  const sym=(S.sym||'').toUpperCase();
+  if(sym&&MT.rm[sym]===s){pend={p,t};if(!raf)raf=requestAnimationFrame(apply)}
+  if(typeof LVS!=='undefined')for(const k in LVS){const E=LVS[k];
+   if(E&&E.ready&&!E.dead&&MT.rm[String(E.sym).toUpperCase()]===s&&MT.use(E.sym,'1m'))try{lvTick(E,p,t)}catch(e){}}
+ });
+})();
 /* ===== LOAD CEPAT r11.1 · paralel + progresif (live mulai begitu TF inti siap) =====
    Sebelumnya: 8 TF dimuat satu per satu dan LIVE baru tampil setelah semuanya selesai.
    Sekarang: 1m/5m/15m/1h dimuat bersamaan → live langsung jalan; 4h, 1d, dan tick 30s/15s menyusul di latar belakang.
    Pembatas kredit (slot) tetap berlaku, jadi aman untuk Twelve Data. TF yang gagal masuk E.miss dan dicoba ulang otomatis. */
 const lvLoadOrig=lvLoad,bbRowsOrig=bbRows;
 lvLoad=async function(E){
-  const sym=E.sym,useT=BN.ok(sym);if(E.dead)return;
+  const sym=E.sym,useT=BN.ok(sym)&&!MT.use(sym,'1m');if(E.dead)return;
   const say=m=>{if(sym===S.sym&&$('#bbm'))$('#bbm').textContent=m};
   try{if(typeof useCr==='function'&&useCr(0)+7>CRL()-30){E.err='Kredit harian hampir habis: live tidak dimulai untuk '+sym;E.loading=false;return}}catch(e){}
   const tsP=useT?tsEnsure(Object.keys(LVS).filter(s=>BN.ok(s)),[15,30]).catch(()=>{}):Promise.resolve();
@@ -3244,7 +3274,7 @@ lvLoad=async function(E){
     if(sym===S.sym&&$('#bbm'))$('#bbm').innerHTML=`<div class="hint warn">LIVE ${esc(sym)} gagal memuat: ${esc(E.err)}</div>`;return}
   Object.keys(miss).forEach(t=>{if(L[t])delete miss[t]});
   E.px=d1.lv?d1.lv.c:d1.d[d1.d.length-1].c;E.pxT=Date.now();E.ready=true;E.loading=false;E.ev=-1;
-  E.feed=useT?'Binance WebSocket · real-time':'polling ±5 detik (tick gratis hanya XAU/XAG/XPT/BTC/ETH)';
+  E.feed=useT?'Binance WebSocket · real-time':MT.use(sym,'1m')?'MT5 Bridge · tick real-time':'polling ±5 detik (tick gratis hanya XAU/XAG/XPT/BTC/ETH)';
   /* TF lambat menyusul di latar belakang; lvEval otomatis memakainya begitu tersedia */
   await Promise.all(late.concat(tk).map(async t=>{const ok=await one(t);if(ok)delete miss[t]}));
   E.ev=-1;
