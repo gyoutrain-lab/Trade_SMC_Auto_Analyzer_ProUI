@@ -693,7 +693,7 @@ const MT={err:'',list:null,at:0,ws:null,wu:'',px:{},sub:null,hooks:[],rm:{},rc:0
  N:s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,''),
  use(sym,tf){const m=MT.mode();if(!MT.base()||(m!=='auto'&&m!=='mt5'))return false;if(TFMS[tf]>=6e4&&!MT.tf[tf])return false;return Date.now()>=MT.off},
  async j(p,o){const u=new URL(MT.base()+p);if(MT.key())u.searchParams.set('k',MT.key());for(const k in o||{})u.searchParams.set(k,o[k]);
-  const c=new AbortController(),t=setTimeout(()=>c.abort(),4000);
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);
   try{const r=await fetch(u,{signal:c.signal,cache:'no-store'}),j=await r.json().catch(()=>({}));if(!r.ok||j.ok===false)throw new Error(j.err||('HTTP '+r.status));return j}
   catch(e){throw(e instanceof TypeError||e.name==='AbortError')?new Error('bridge tidak terjangkau ('+MT.base()+')'):e}finally{clearTimeout(t)}},
  async syms(){if(MT.list&&Date.now()-MT.at<15e3)return MT.list;const j=await MT.j('/symbols');MT.list=j.symbols||[];MT.at=Date.now();return MT.list},
@@ -1789,6 +1789,41 @@ async function autoCycle(){
   finally{S.asBusy=false}
 }
 $('#asc').addEventListener('change',()=>{S.asNext=0;if(!$('#asc').checked)$('#prog').textContent='idle'});
+/* r12.3: ganti kelompok scan (scStyle) langsung memuat ulang SECARA PARALEL & PROGRESIF.
+   Sebelumnya tidak ada handler: tabel lama bertahan sampai siklus auto-scan berikutnya (60 dtk, atau 5 menit saat pasar tutup), lalu simbol dimuat satu per satu. */
+(function(){
+ let gen=0;
+ const pool=async(items,n,fn)=>{let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length)await fn(items[i++])}))};
+ async function restyle(){
+  const my=++gen,st=$('#scStyle').value;
+  try{renderScan()}catch(e){}
+  if(!S.scan||!S.scan.length)return;
+  if(S.scanBusy){S.stop=true;for(let i=0;i<50&&S.scanBusy;i++)await sleep(100);if(my!==gen)return;try{await scan()}catch(e){}return}
+  for(let i=0;i<50&&S.asBusy;i++)await sleep(100);
+  if(my!==gen||S.scanBusy||S.asBusy)return;
+  S.asBusy=true;
+  try{
+   const n=clamp(+$('#swl').value||5,2,15),useH=$('#scHtf').checked,D=(S.D=S.D||{}),syms=S.scan.map(r=>r.sym),total=syms.length;let done=0;
+   $('#prog').textContent='Ganti kelompok '+(STYLE[st]||st)+' · 0/'+total;
+   await pool(syms,4,async sym=>{
+    if(my!==gen)return;
+    let row=null;
+    try{
+     const d=await tdS(sym,st);if(my!==gen)return;D[sym]=d;let h=null,ha=null;
+     if(useH)try{ha=analyze(await td(sym,HTF[st]),n);h=ha.trend}catch(e){}
+     if(my!==gen)return;
+     row=sbuild(sym,h,st,n);if(ha)row.ha=ha.atr[ha.atr.length-1];
+    }catch(e){row={sym,err:e.message}}
+    if(my!==gen)return;
+    const i=S.scan.findIndex(q=>q.sym===sym);if(i>=0)S.scan[i]=row;
+    done++;$('#prog').textContent='Ganti kelompok '+(STYLE[st]||st)+' · '+done+'/'+total;try{renderScan()}catch(e){}
+   });
+   if(my===gen){$('#prog').textContent='Kelompok '+(STYLE[st]||st)+' siap · '+S.scan.filter(r=>!r.err&&r.sg&&r.sg.entry!=null).length+' setup';S.asNext=Date.now()+60000}
+  }catch(e){if(my===gen)$('#prog').textContent='Ganti kelompok gagal: '+e.message}
+  finally{S.asBusy=false}
+ }
+ $('#scStyle').addEventListener('change',restyle);
+})();
 setInterval(autoCycle,5000);useCr(0);
 /* live price for the chart symbol: only when price is within 1.5 ATR of the plan, at most every 2 min (1 credit each) */
 async function chartTick(){
@@ -2582,7 +2617,7 @@ function bbSmc(sym,c,A,o){
       Ls.push(`Level: kemungkinan pantul/koreksi ke mid band ${f(st.mid)}; ${nm} baru layak bila pantulan ditolak di mid atau rim ${opp} menikung`);
     }
     Ls.push('Statistik masa lalu bukan jaminan. Stop tetap dipasang.');
-    return{tf,st,smc,crt,htf,dirBB:allOk?s:0,side:s,pts,level,act,cls,head,trig,gates:G,plan:allOk?{entry:px,sl,tp,risk,mc,sprPips,sprPct,rr,mid:st.mid}:null,H,lines:Ls,px,a,sym,pd,A,cc};
+    return{tf,st,smc,crt,htf,dirBB:allOk?s:0,side:s,pts,level,act,cls,head,trig,gates:G,plan:allOk?{entry:px,sl,tp,risk,mc,sprPips,sprPct,rr,mid:st.mid}:null,H,lines:Ls,px,a,sym,pd,A,cc,sg:sgS,K};
   }catch(e){return null}
 }
 function bbBrief(x){const t=v=>v>0?'▲':v<0?'▼':'–',st=x.st;return`SMC ${t(x.smc)} · CRT ${t(x.crt)} · BB ${st.side<0?'bawah':'atas'}: ${bbKindTxt[st.kind]||st.kind}`}
@@ -3373,6 +3408,104 @@ function proPlanHTML(sym,pl,rp,acts,hyp){
 const proHyp=(x,dir)=>{const st=x.st,a=x.a,px=x.px;let r=dir<0?(st.mid+.25*a-px):(px-(st.mid-.25*a));r=Math.min(Math.max(r,.8*a),1.5*a);return{entry:px,sl:px-dir*r,risk:r,tps:[{p:px+dir*r},{p:px+dir*2*r},{p:px+dir*3*r}]}};
 const proDet=(key,open,sum,body)=>`<details data-k="${key}" class="pm-tf"${(PRO.det[key]!==undefined?PRO.det[key]:open)?' open':''}><summary>${sum}</summary><div class="pm-in">${body}</div></details>`;
 const proUl=a=>`<ul class="why">${proLis(a)}</ul>`;
+/* ===== TITIK ENTRY PRESISI r12.3 =====
+   Entry = LIMIT di tengah zona OB/FVG searah yang belum tersentuh (sebelum harga bergerak), SL di balik zona, TP di level struktur (swing, EQH/EQL, CRT, rim BB).
+   Peluang = replay riwayat candle asli TF ini: setiap zona searah, retest pertama, entry di tengah zona, SL/TP sama seperti rencana. Bila TP dan SL satu candle dihitung SL dulu.
+   Bukan kepastian: tampilkan n sampel dan batas bawah 95% (Wilson). */
+const proWil=(w,n)=>{if(!n)return[0,0];const z=1.96,p=w/n,q=1+z*z/n,c=(p+z*z/(2*n))/q,m=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/q;return[Math.max(0,c-m),Math.min(1,c+m)]};
+function proZoneSim(x,d,rs,maxBars,sty){
+  const c=x.cc,A=x.A,atr=A.atr,L=c.length,key=d+'|'+rs.map(v=>v.toFixed(2)).join(',')+'|'+maxBars+'|'+L;
+  if(A._pz&&A._pz.key===key)return A._pz.v;
+  const zs=[],minR=sty==='swing'?.8:.6,res=[];
+  A.obs.forEach(o=>{if(o.dir===d)zs.push({top:o.top,bot:o.bot,from:o.created})});
+  A.fvgs.forEach(g=>{if(g.dir===d)zs.push({top:g.top,bot:g.bot,from:g.created})});
+  zs.forEach(z=>{
+    const mid=(z.top+z.bot)/2;
+    for(let k=z.from+1;k<L-1;k++){
+      const q=c[k],a=atr[k];if(!(a>0))continue;
+      if(d>0?q.h<mid:q.l>mid)break;
+      if(!(d>0?q.l<=mid:q.h>=mid))continue;
+      const risk=Math.max(Math.abs(mid-(d>0?z.bot-.25*a:z.top+.25*a)),minR*a),sl=mid-d*risk,tps=rs.map(r=>mid+d*r*risk),hit=rs.map(()=>0);let slb=0,left=rs.length;
+      if(d>0?q.l<=sl:q.h>=sl)slb=1;
+      else for(let j=k+1;j<Math.min(L,k+1+maxBars);j++){
+        if(d>0?c[j].l<=sl:c[j].h>=sl){slb=j-k;break}
+        tps.forEach((tp,i)=>{if(!hit[i]&&(d>0?c[j].h>=tp:c[j].l<=tp)){hit[i]=j-k;left--}});
+        if(!left)break}
+      res.push({hit,slb});break}
+  });
+  const n=res.length,P=rs.map((r,i)=>{const w=res.filter(q=>q.hit[i]>0).length,ci=proWil(w,n);return{w,p:n?w/n:0,lo:ci[0],hi:ci[1],med:bbMed(res.filter(q=>q.hit[i]>0).map(q=>q.hit[i]))}});
+  const l1=res.filter(q=>q.slb>0&&!(q.hit[0]>0)).length,v={n,P,slp:n?l1/n:0,ev1:n?(P[0].w*rs[0]-l1)/n:0,max:maxBars};
+  A._pz={key,v};return v;
+}
+function proPrecise(P,tf,d,sty){
+  const x=P.by[tf];if(!x||!x.A||!x.cc||!x.cc.length)return null;
+  const sym=x.sym,A=x.A,c=x.cc,a=x.a,px=x.px,per=TFMS[tf],sw=sty==='swing',O={tf,sym,d,sty,ok:false,why:''};
+  if(!d){O.why='Belum ada arah yang searah di TF ini dan TF atasnya: tidak ada titik entry. Tunggu bias searah.';return O}
+  if(!(a>0)){O.why='ATR belum tersedia.';return O}
+  const maxA=sw?8:per<6e4?2.5:4,minR=sw?.8:.6,maxRisk=sw?4:2.5,Z=[],pd=x.pd;
+  A.obs.forEach(o=>{if(o.dir===d&&o.mit===null)Z.push({k:'OB',top:o.top,bot:o.bot,t:o.created})});
+  A.fvgs.forEach(g=>{if(g.dir===d&&g.filled===null)Z.push({k:'FVG',top:g.top,bot:g.bot,t:g.created})});
+  const cand=Z.map(z=>{const inz=px<=z.top&&px>=z.bot,dist=inz?0:(d>0?px-z.top:z.bot-px),m=(z.top+z.bot)/2,conf=Z.filter(q=>q!==z&&q.k!==z.k&&q.bot<=z.top&&q.top>=z.bot).length,pdg=pd?(d>0?m<pd.eq:m>pd.eq):false;
+    return{...z,inz,dist,conf,pdg,sc:conf*2+(pdg?1:0)-dist/a*.3}}).filter(z=>(d>0?px>=z.bot:px<=z.top)&&z.dist/a<=maxA).sort((u,v)=>v.sc-u.sc);
+  if(!cand.length){O.why='Tidak ada zona OB/FVG searah yang masih utuh dalam '+maxA+' ATR dari harga. Jangan kejar harga: tunggu pullback atau zona baru terbentuk.';return O}
+  const z=cand[0];let entry=(z.top+z.bot)/2;
+  if(z.inz)entry=d>0?Math.min(entry,px):Math.max(entry,px);
+  const risk=Math.max(Math.abs(entry-(d>0?z.bot-.25*a:z.top+.25*a)),minR*a),sl=entry-d*risk;
+  const T=[],add=(p,n)=>{if(p!=null&&isFinite(p)&&(p-entry)*d>0){const r=Math.abs(p-entry)/risk;if(r>=.8&&r<=6)T.push({p,n,r})}};
+  A.swings.forEach(s=>{if(s.type===(d>0?'H':'L'))add(s.price,d>0?'swing high':'swing low')});
+  A.eq.forEach(e=>{if(e.swept==null&&e.side===(d>0?'H':'L'))add(e.price,d>0?'EQH (likuiditas)':'EQL (likuiditas)')});
+  const K=x.K;if(K&&!K.pend&&K.dir===d){add(K.mid,'CRT 50%');add(K.tgt,'CRT target')}
+  add(d>0?x.st.up:x.st.lo,'rim Bollinger');
+  T.sort((u,v)=>u.r-v.r);
+  const pick=(min,after)=>{const m=Math.max(min,after),q=T.find(e=>e.r>=m);return q||{p:entry+d*m*risk,n:'kelipatan R (tanpa level struktur)',r:m}};
+  const t1=pick(1,0),t2=pick(2,t1.r+.4),t3=pick(3,t2.r+.4),rs=[t1.r,t2.r,t3.r],mb=sw?60:40;
+  const st=proZoneSim(x,d,rs,mb,sty),dE=Math.abs(px-entry),filled=z.inz&&(d>0?px<=entry:px>=entry)||dE<.05*a;
+  let fill=null;if(!filled){try{const ar=proFP(c,A.atr,-d,1e6,[dE/a],mb,null);if(ar.n&&ar.tps[0])fill=ar.tps[0]}catch(e){}}
+  const lt=LTFM[tf],xl=lt?P.by[lt]:null,le=xl?proLastEv(xl):null,ltOk=xl?!!(le&&le.ev.dir===d&&le.age<=8):null;
+  const ss=proSession(sym),swp=A.sweeps.some(q=>q.dir===d&&c.length-1-q.idx<=60);
+  const chk=[
+    {t:'Struktur TF ini searah dan bukan CHOP',ok:!!(x.smc===d&&!x.st.chop)},
+    {t:'TF atas searah',ok:x.htf==null?null:proSg(x.htf)===d},
+    {t:'Zona OB+FVG saling menumpuk (confluence)',ok:z.conf>0},
+    {t:d>0?'Zona di discount':'Zona di premium',ok:pd?z.pdg:null},
+    {t:'CRT searah',ok:x.crt===0?null:x.crt===d},
+    {t:'Ada sweep likuiditas searah (≤60 candle)',ok:swp},
+    {t:'Konfirmasi TF bawah '+(lt||'')+' (BOS/CHoCH searah ≤8 candle)',ok:ltOk},
+    {t:'Sesi: '+ss.txt,ok:!!ss.ok}];
+  const kn=chk.filter(q=>q.ok!==null),okn=kn.filter(q=>q.ok).length,sc=kn.length?okn/kn.length:0,p1=st.P[0],wide=risk/a>maxRisk;
+  const lvl=wide?'RENDAH':(sc>=.75&&st.n>=15&&p1.lo>=.4)?'TINGGI':(sc>=.55&&st.n>=8&&p1.p>=.45)?'SEDANG':'RENDAH';
+  Object.assign(O,{ok:true,z,entry,sl,risk,t:[t1,t2,t3],st,fill,filled,ltOk,lt,chk,okn,kn:kn.length,sc,lvl,wide,mb,px,a,maxRisk});
+  return O;
+}
+function proPreciseHTML(O){
+  if(!O)return'';
+  const sym=O.sym,f=v=>fmt(v,sym),pp=proPP(sym),pc=v=>Math.round(v*100)+'%',nm=proNm(O.d),per=TFMS[O.tf];
+  if(!O.ok)return`<div class="ckh">🎯 Titik entry presisi · ${esc(O.tf)}</div><div class="hint">${esc(O.why)}</div>`;
+  const z=O.z,st=O.st,h0=`<div class="ckh">🎯 TITIK ENTRY PRESISI · ${nm} ${esc(O.tf)} · ${O.filled?'harga sudah di zona':'LIMIT menunggu pullback'}</div>`;
+  let h='<table><thead><tr><th>Level</th><th>Harga</th><th>Jarak</th><th>R</th><th>Peluang riwayat</th><th>Aksi</th></tr></thead><tbody>';
+  h+=`<tr><td>Entry ${nm} LIMIT</td><td>${f(O.entry)}</td><td>${pp(Math.abs(O.px-O.entry))}</td><td>–</td><td>${O.fill?'terisi '+pc(O.fill.p)+(O.fill.med!=null?' · median '+O.fill.med+' candle':''):O.filled?'sudah terisi':'–'}</td><td style="text-align:left;white-space:normal">${z.k} ${f(z.bot)}–${f(z.top)}${z.conf?' + zona kedua menumpuk':''}${z.pdg?' · '+(O.d>0?'discount':'premium'):''}</td></tr>`;
+  h+=`<tr><td class="dn">SL</td><td>${f(O.sl)}</td><td>${pp(O.risk)}</td><td>−1R</td><td>${st.n?'kena sebelum TP1 '+pc(st.slp):'–'}</td><td style="text-align:left;white-space:normal">di balik zona + 0.25 ATR (min ${O.sty==='swing'?'0.8':'0.6'} ATR)</td></tr>`;
+  O.t.forEach((q,i)=>{const s=st.P[i];h+=`<tr><td class="up">TP${i+1}</td><td>${f(q.p)}</td><td>${pp(Math.abs(q.p-O.entry))}</td><td>+${q.r.toFixed(1)}R</td><td class="${s.p>=.5?'up':s.p<.3?'dn':''}">${st.n?pc(s.p)+' <small>(≥'+pc(s.lo)+')</small>':'–'}</td><td style="text-align:left;white-space:normal">${esc(q.n)}${s.med!=null?' · median '+s.med+' candle ≈ '+proDur(s.med*per):''}</td></tr>`});
+  h+='</tbody></table>';
+  const cls=O.lvl==='TINGGI'?'up':O.lvl==='RENDAH'?'dn':'warn',tr=O.d>0?['di atas','<']:['di bawah','>'];
+  const L=[
+    `Keyakinan: <b class="${cls}">${O.lvl}</b> · konfluensi live ${O.okn}/${O.kn} (${pc(O.sc)}) · riwayat ${st.n} zona searah di TF ini${st.n?`: TP1 ${pc(st.P[0].p)} (batas bawah 95% ${pc(st.P[0].lo)}), ekspektasi TP1 ${st.ev1>=0?'+':''}${st.ev1.toFixed(2)}R`:' (belum cukup data)'}${st.n&&st.n<15?' · <span class="warn">SAMPEL KECIL, anggap indikatif</span>':''}`,
+    `Cara masuk: pasang ${nm} LIMIT di ${f(O.entry)} (tengah zona). Opsi lebih aman: tunggu candle ${O.tf} menyentuh zona lalu close kembali ${tr[0]} ${f(O.d>0?z.top:z.bot)} (candle reaksi), baru masuk.`,
+    `Batal bila: close ${O.tf} ${tr[1]} ${f(O.sl)} sebelum terisi · zona ditembus close ${O.d>0?'di bawah':'di atas'} ${f(O.d>0?z.bot:z.top)} · belum terisi setelah ≈ ${O.fill&&O.fill.p75!=null?O.fill.p75:O.mb} candle ${O.tf} (${proDur((O.fill&&O.fill.p75!=null?O.fill.p75:O.mb)*per)}).`,
+    `Manajemen: TP1 tutup 50% + SL ke break-even · TP2 tutup 30% · sisa 20% ke TP3 · time-stop ${O.mb} candle ${O.tf} (≈ ${proDur(O.mb*per)}).`].concat(O.wide?[`<span class="warn">Zona terlalu lebar (${(O.risk/O.a).toFixed(1)} ATR): risiko besar, kecilkan lot atau tunggu zona lebih sempit.</span>`]:[]);
+  const C=O.chk.map(q=>(q.ok===true?'✓ ':q.ok===false?'✗ ':'• ')+q.t);
+  return h0+proTbl(h)+`<ul class="why">${L.map(s=>'<li>'+s+'</li>').join('')}</ul><div class="ckh">Checklist konfluensi ${O.tf}</div>`+proUl(C)+`<div class="hint">Peluang = replay candle asli TF ini (limit di tengah zona OB/FVG searah, retest pertama, SL/TP sama dengan tabel; bila TP dan SL satu candle dihitung SL dulu; sisa percobaan dianggap belum menang). Ini estimasi statistik, bukan kepastian.</div>`;
+}
+const proPreciseSafe=(P,tf,d,sty)=>{try{return proPreciseHTML(proPrecise(P,tf,d,sty))}catch(e){return''}};
+function proPreciseSummary(P,tfs,sty,dirOf){
+  let t='<table><thead><tr><th>TF</th><th>Arah</th><th>Entry (limit)</th><th>SL</th><th>TP1</th><th>Peluang TP1</th><th>Keyakinan</th></tr></thead><tbody>',any=false;
+  tfs.forEach(k=>{let O=null;try{O=proPrecise(P,k,dirOf(k),sty)}catch(e){}
+    if(!O)return;const f=v=>fmt(v,O.sym);
+    if(!O.ok){t+=`<tr><td><b>${k}</b></td><td>${O.d?proAr(O.d):'–'}</td><td colspan="5" style="text-align:left;white-space:normal"><small>${esc(O.why)}</small></td></tr>`;return}
+    any=true;const s=O.st.P[0],cls=O.lvl==='TINGGI'?'up':O.lvl==='RENDAH'?'dn':'warn';
+    t+=`<tr><td><b>${k}</b></td><td class="${O.d>0?'up':'dn'}">${proAr(O.d)} ${proNm(O.d)}</td><td>${f(O.entry)}<br><small>${O.z.k} ${f(O.z.bot)}–${f(O.z.top)}</small></td><td>${f(O.sl)}</td><td>${f(O.t[0].p)}<br><small>+${O.t[0].r.toFixed(1)}R</small></td><td>${O.st.n?Math.round(s.p*100)+'%<br><small>n='+O.st.n+'</small>':'–'}</td><td class="${cls}">${O.lvl}<br><small>${O.okn}/${O.kn}</small></td></tr>`});
+  return`<div class="ckh">🎯 Titik entry presisi per TF · limit di zona sebelum harga bergerak (bukan kejar harga)</div>`+proTbl(t+'</tbody></table>')+`<div class="hint">Peluang = hasil replay riwayat candle asli, bukan jaminan. Rincian lengkap ada di setiap TF di bawah.</div>`;
+}
 /* ---------- laporan Pro Scalping ---------- */
 function proScalpBlock(P,tf,rd){
   const x=P.by[tf],R=P.scalp[tf],sym=PRO.sym,f=v=>fmt(v,sym),pp=proPP(sym);
@@ -3391,6 +3524,7 @@ function proScalpBlock(P,tf,rd){
       b+=proUl([`Time-stop: ${ts} candle (≈ ${proDur(ts*TFMS[tf])}) sejak entry. Bila TP1 belum kena, keluar.`,`Setup batal bila close ${dir>0?'<':'>'} tengah band ${f(x.st.mid)} atau muncul CHoCH/sweep melawan.`]);
     }
   }else b+='<div class="hint">TF ini dipakai sebagai <b>anchor</b> (penentu bias) untuk TF scalping di bawahnya, bukan untuk entry scalping.</div>';
+  b+=proPreciseSafe(P,tf,(R&&R.dir)||rd.dir||0,'scalp');
   return b;
 }
 function proScalpReport(P){
@@ -3411,6 +3545,7 @@ function proScalpReport(P){
   let t='<table><thead><tr><th>TF</th><th>Arah</th><th>Suara</th><th>Status Pro Scalping</th></tr></thead><tbody>';
   tfs.forEach(k=>{const r=reads[k],R=P.scalp[k];t+=`<tr><td><b>${k}</b></td><td class="${r.cls}" style="text-align:left">${proAr(r.dir)} ${esc(r.verdict)}</td><td>${r.bull}▲ ${r.bear}▼</td><td class="${R?R.cls:''}" style="text-align:left;white-space:normal">${R?esc(R.label):'anchor (konteks bias)'}</td></tr>`});
   h+=proTbl(t+'</tbody></table>');
+  try{h+=proPreciseSummary(P,tfs,'scalp',k=>{const R=P.scalp[k];return (R&&R.dir)||reads[k].dir||0})}catch(e){}
   tfs.forEach(k=>{const r=reads[k],R=P.scalp[k];h+=proDet('sc'+k,!!(R&&(R.state==='ENTRY'||R.state==='ARMED')),`<b>${k}</b> · <span class="${r.cls}">${proAr(r.dir)} ${esc(r.verdict)}</span> · ${R?esc(R.label):'anchor'}`,proScalpBlock(P,k,r))});
   return h;
 }
@@ -3427,6 +3562,7 @@ function proSwingReport(P){
   const role={'1d':'pemilik arah (bias besar)','4h':'pemilik arah + POI zona entry','1h':'validasi reversal (sah hanya bila 1H terarah, bukan chop)','15m':'pemicu entry'};
   tfs.forEach(k=>{const r=reads[k];t+=`<tr><td><b>${k}</b></td><td class="${r.cls}" style="text-align:left">${proAr(r.dir)} ${esc(r.verdict)}</td><td>${r.bull}▲ ${r.bear}▼</td><td style="text-align:left">${role[k]}</td></tr>`});
   h+=proTbl(t+'</tbody></table>');
+  try{h+=proPreciseSummary(P,tfs,'swing',k=>S.dom||0)}catch(e){}
   if(S.plan&&S.dom&&x4){
     const p=S.plan,tfp=x4.tf,per=TFMS[tfp];
     h+=`<div class="ckh">Rencana angka · ${S.state==='ENTRY'?'entry pasar':S.state==='ARMED'?'siap, belum terpicu':'limit menunggu POI'} · ${proNm(S.dom)}</div>`;
@@ -3448,7 +3584,7 @@ function proSwingReport(P){
     if(k==='4h'){ex.push(S.poi?`POI ${S.poi.n}: ${f(S.poi.bot)}–${f(S.poi.top)} · tinggi ${pp(S.poi.h)} (${(S.poi.h/x.a).toFixed(1)} ATR) · ${S.inZone?'harga DI dalam POI':'jarak '+pp(S.poi.dist)+' ('+(S.poi.dist/x.a).toFixed(1)+' ATR 4H)'}.`:'Belum ada POI (OB/FVG searah di discount/premium, jarak ≤8 ATR).')}
     if(k==='1h'&&S.c1h){ex.push((S.c1h.ok?'✓ ':'✗ ')+'KONFIRMASI 1H · '+S.c1h.st+(S.c1h.grade?' · grade '+S.c1h.grade:'')+' · '+S.c1h.txt);S.c1h.chk.forEach(q=>ex.push((q.ok===true?'   ✓ ':q.ok===false?'   ✗ ':'   • ')+q.t))}
     if(k==='15m'&&S.t15)ex.push((S.t15.ok?'✓ ':'✗ ')+S.t15.txt);
-    h+=proDet('sw'+k,k==='4h'||k==='15m',`<b>${k}</b> · <span class="${r.cls}">${proAr(r.dir)} ${esc(r.verdict)}</span> · ${role[k]}`,proUl(r.lines.concat(ex)));
+    h+=proDet('sw'+k,k==='4h'||k==='15m',`<b>${k}</b> · <span class="${r.cls}">${proAr(r.dir)} ${esc(r.verdict)}</span> · ${role[k]}`,proUl(r.lines.concat(ex))+proPreciseSafe(P,k,S.dom||0,'swing'));
   });
   return h;
 }
@@ -4269,51 +4405,79 @@ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){navigator.s
  btn.onclick=()=>{wz=!wz;try{localStorage.setItem('smcWheelZoom2',wz?'1':'0')}catch(e){}pt();toast(wz?'Wheel = zoom chart · Alt + wheel = scroll page':'Wheel = scroll page · Ctrl + wheel = zoom chart',2600)};
  if(zc)zc.appendChild(btn);pt();
  w.addEventListener('wheel',e=>{const stop=wz?e.altKey:!(e.ctrlKey||e.metaKey);if(stop)e.stopPropagation()},{capture:true,passive:true});})();
-/* ---- LIVE mode: Binance WebSocket ticks for XAU/XAG/XPT/BTC/ETH (price + forming candle in real time), full re-analysis every 15 s;
-   other symbols poll (30 s free feeds / 60 s with a Twelve Data key to protect credits). Modes: Live > 30s > 60s > Off ---- */
+/* ---- LIVE mode (r12.2 fix "live on time"):
+   Binance WebSocket (XAU/XAG/XPT/BTC/ETH) ATAU tick MT5 Bridge (semua simbol di EA) menggerakkan harga + candle berjalan secara real-time,
+   analisis penuh diulang tiap 15 dtk. Simbol tanpa tick: polling 30 dtk (feed gratis) / 60 dtk bawaan (Twelve Data key, hemat kredit).
+   Perbaikan: (1) timer polling tidak lagi di-reset tiap 1,5 dtk; (2) MT5 dikenali sebagai sumber live (badge, jam, re-analisis 15 dtk);
+   (3) Binance tidak lagi menimpa candle bila sumber data MT5; (4) reconnect otomatis bila socket macet; (5) reload tidak menumpuk. ---- */
 (function(){
  const MODES=['live','30','60','off'],LAB={live:'LIVE','30':'30s','60':'60s',off:'OFF'};
  let mode='live';try{mode=localStorage.getItem('smcLive')||'live'}catch(e){}if(!MODES.includes(mode))mode='live';
- const L={ws:null,sym:'',tf:'',last:0,draw:0,roll:0,pl:null,retry:0,rt:null};
+ const L={ws:null,sym:'',tf:'',kind:'',last:0,upd:0,cAt:0,sr:0,busy:0,draw:0,roll:0,pl:null,retry:0,rt:null};
  const bt=document.createElement('button');bt.id='lv';bt.type='button';bt.innerHTML='<i></i><b>LIVE</b><small>--:--:--</small>';
  const px=document.getElementById('px');if(px&&px.parentNode)px.parentNode.insertBefore(bt,px);else hdr.appendChild(bt);
  const lab=(document.getElementById('auto')||{}).closest?document.getElementById('auto').closest('label'):null;
  const tfms=()=>{try{return TFMS[$('#tf').value]}catch(e){return 0}};
  const sym=()=>($('#sym').value||'').trim().toUpperCase();
- const canStream=()=>{try{return mode==='live'&&!document.hidden&&BN.ok(sym())&&tfms()>=6e4&&S.mode==='live'&&!S.demo&&!S.offset}catch(e){return false}};
+ const mtSrc=()=>{try{const s=sym();return !!(MT.use(s,$('#tf').value)&&MT.rm[s])}catch(e){return false}};
+ const mtOpen=()=>!!(MT.ws&&MT.ws.readyState===1);
+ const canStream=()=>{try{return mode==='live'&&!document.hidden&&BN.ok(sym())&&!mtSrc()&&tfms()>=6e4&&S.mode==='live'&&!S.demo&&!S.offset}catch(e){return false}};
+ const kind=()=>mtSrc()?'mt':canStream()?'bn':'poll';
  const wsOpen=()=>L.ws&&L.ws.readyState===1;
- function state(){let st='off',txt=LAB[mode];if(mode==='live')st=wsOpen()&&Date.now()-L.last<15000?'on':'poll';else if(mode!=='off')st='poll';
+ function state(){let st='off',txt=LAB[mode];
+  if(mode==='live'){const k=kind(),open=k==='bn'?wsOpen():k==='mt'?mtOpen():false;st=open&&Date.now()-L.last<(k==='mt'?30000:15000)?'on':'poll'}else if(mode!=='off')st='poll';
   bt.dataset.st=st;bt.querySelector('b').textContent=mode==='live'&&st==='poll'?'LIVE·POLL':txt;
-  bt.querySelector('small').textContent=L.last?new Date(L.last).toLocaleTimeString([], {hour12:false}):'--:--:--';
-  bt.title=({live:'LIVE: real-time ticks where available, full re-analysis every 15 s. Tap to change mode',30:'Auto-refresh every 30 s. Tap to change mode',60:'Auto-refresh every 60 s (original). Tap to change mode',off:'Auto-refresh OFF. Tap to change mode'})[mode];
+  const tt=Math.max(L.last,L.upd);bt.querySelector('small').textContent=tt?new Date(tt).toLocaleTimeString([], {hour12:false}):'--:--:--';
+  bt.title=({live:'LIVE: real-time ticks (Binance or MT5 Bridge) where available, full re-analysis every 15 s. Tap to change mode',30:'Auto-refresh every 30 s. Tap to change mode',60:'Auto-refresh every 60 s (original). Tap to change mode',off:'Auto-refresh OFF. Tap to change mode'})[mode];
   const a=document.getElementById('auto');if(a)a.checked=mode!=='off';if(lab&&lab.lastChild&&lab.lastChild.nodeType===3)lab.lastChild.nodeValue=' Auto-refresh · '+LAB[mode]+' (tap the badge in the header)'}
  function proOn(){const m=document.getElementById('proModal');return !!(m&&m.classList.contains('on'))}
- function reload(){if(document.hidden||S.mode!=='live'||mode==='off'||proOn())return;try{load(false)}catch(e){}}
+ function reload(force){if(document.hidden||S.mode!=='live'||mode==='off'||proOn())return;
+  if(!force&&L.busy&&Date.now()-L.busy<40000)return;
+  L.busy=Date.now();
+  try{Promise.resolve(load(false)).then(()=>{if(!S.demo)L.upd=Date.now()},()=>{}).then(()=>{L.busy=0})}catch(e){L.busy=0}}
  function schedule(){clearInterval(L.pl);L.pl=null;let ms=0;
-  if(mode==='30')ms=30000;else if(mode==='live'){ms=canStream()?15000:(typeof TDK==='function'&&TDK()?0:30000)}
+  if(tfms()>=6e4){
+   if(mode==='30')ms=30000;
+   else if(mode==='live'){const k=kind();ms=(k==='mt'||k==='bn')?15000:(typeof TDK==='function'&&TDK()?0:30000)}}
   if(ms)L.pl=setInterval(reload,ms)}
  function stop(){clearTimeout(L.rt);if(L.ws){try{L.ws.onclose=null;L.ws.close()}catch(e){}}L.ws=null}
- function onTick(j){const p=+j.p;if(!(p>0))return;const c=S.candles;if(!c||!c.length||!S.A)return;const l=c[c.length-1],T=+j.T||Date.now(),w=tfms();
-  if(T>=l.t+w){if(Date.now()-L.roll>5000){L.roll=Date.now();reload()}return}
-  l.c=p;if(p>l.h)l.h=p;if(p<l.l)l.l=p;L.last=Date.now();
+ function onTick(j){const p=+j.p;if(!(p>0))return;if(mtSrc())return;const c=S.candles;if(!c||!c.length||!S.A)return;const l=c[c.length-1],T=+j.T||Date.now(),w=tfms();
+  L.last=Date.now();
+  if(T>=l.t+w){if(Date.now()-L.roll>5000){L.roll=Date.now();reload(true)}return}
+  l.c=p;if(p>l.h)l.h=p;if(p<l.l)l.l=p;
   if(!L.draw)L.draw=setTimeout(()=>{L.draw=0;try{const prev=c.length>1?c[c.length-2].c:l.o,ch=prev?(p-prev)/prev*100:0;
     px.innerHTML=fmt(p)+' <span class="'+(ch>=0?'up':'dn')+'" style="font-size:12px">'+(ch>=0?'+':'')+ch.toFixed(2)+'%</span>';draw();state()}catch(e){}},250)}
- function connect(){stop();if(!canStream()){state();return}
-  const s=sym(),t=$('#tf').value;L.sym=s;L.tf=t;
+ function connect(){stop();
+  /* catat sym/tf/kind SELALU (juga saat tidak streaming); kalau tidak, watchdog menganggap "berubah" tiap 1,5 dtk dan mereset timer polling */
+  const s=sym(),t=$('#tf').value;L.sym=s;L.tf=t;L.kind=kind();L.cAt=Date.now();
+  if(L.kind==='mt'){try{MT.conn()}catch(e){}state();return}
+  if(!canStream()){state();return}
   try{L.ws=new WebSocket('wss://fstream.binance.com/ws/'+BN.m(s).toLowerCase()+'@aggTrade')}catch(e){state();return}
   L.ws.onopen=()=>{L.retry=0;state()};L.ws.onmessage=m=>{try{onTick(JSON.parse(m.data))}catch(e){}};
   L.ws.onclose=()=>{state();L.retry=Math.min(L.retry+1,5);L.rt=setTimeout(()=>{if(canStream())connect()},Math.min(15000,2000*L.retry))};
   L.ws.onerror=()=>{try{L.ws.close()}catch(e){}}}
  function apply(){state();schedule();connect()}
- function set(m){mode=m;try{localStorage.setItem('smcLive',m)}catch(e){}apply();if(m==='live'||m==='30')reload();toast('Refresh: '+({live:'LIVE (ticks + analysis every 15 s)','30':'every 30 s','60':'every 60 s',off:'OFF'})[m],2200)}
+ function set(m){mode=m;try{localStorage.setItem('smcLive',m)}catch(e){}apply();if(m==='live'||m==='30')reload(true);toast('Refresh: '+({live:'LIVE (ticks + analysis every 15 s)','30':'every 30 s','60':'every 60 s',off:'OFF'})[m],2200)}
  bt.onclick=()=>set(MODES[(MODES.indexOf(mode)+1)%MODES.length]);
  const a=document.getElementById('auto');if(a)a.addEventListener('change',()=>{if(!a.checked&&mode!=='off')set('off');else if(a.checked&&mode==='off')set('60')});
- setInterval(()=>{if(mode==='live'&&(L.sym!==sym()||L.tf!==$('#tf').value||(canStream()&&!L.ws))){schedule();connect()}else state()},1500);
- document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else{apply();reload()}});
+ /* tick MT5 → tandai live (jam badge bergerak); candle/harga digambar oleh modul "MT5 TICK LIVE" */
+ try{MT.hooks.push((s,p,t)=>{try{if(MT.rm[sym()]===s)L.last=Date.now()}catch(e){}})}catch(e){}
+ /* watchdog 1,5 dtk: sinkronkan sumber/simbol/TF dan pulihkan socket yang macet */
+ setInterval(()=>{
+  if(mode==='live'&&(L.sym!==sym()||L.tf!==$('#tf').value||L.kind!==kind()||(L.kind==='bn'&&!L.ws))){schedule();connect();return}
+  if(mode==='live'&&!document.hidden&&(L.kind==='bn'||L.kind==='mt')){
+   const now=Date.now();
+   if(now-Math.max(L.last,L.cAt)>25000&&now-L.sr>30000){
+    let open=false;try{open=mkt(sym()).open}catch(e){}
+    if(open){L.sr=now;L.cAt=now;
+     if(L.kind==='bn'&&wsOpen())connect();
+     else if(L.kind==='mt')try{MT.stop();MT.conn()}catch(e){}}}}
+  state()},1500);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else{try{MT.conn()}catch(e){}apply();reload(true)}});
  (function(){let was=false;setInterval(()=>{const n=proOn();
    if(n){const B=document.getElementById('pmB');if(B&&B.querySelector('.hint.warn')&&!B.querySelector('#pmRetry')){const r=document.createElement('button');r.id='pmRetry';r.type='button';r.textContent='↻ Coba lagi';r.style.cssText='margin-top:10px';r.onclick=()=>{try{proOpen(PRO.open||'scalp')}catch(e){}};B.appendChild(r)}}
-   if(was&&!n)reload();was=n},800)})();
- window.SMCLive={apply,set,reload,state:()=>({mode,ws:wsOpen(),last:L.last})};apply();
+   if(was&&!n)reload(true);was=n},800)})();
+ window.SMCLive={apply,set,reload,state:()=>({mode,kind:kind(),ws:wsOpen(),mt:mtOpen(),last:L.last,upd:L.upd})};apply();
 })();
 })();
 
