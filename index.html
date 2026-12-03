@@ -601,6 +601,20 @@ async function bnPx(sym){
 
 /* ===== KEYLESS FEED FOR EVERY OTHER TICKER (FX, stocks, ETF, indices, other crypto): Yahoo Finance chart, direct then public relays. Same no-key behaviour as gold/silver; Twelve Data is only a backup ===== */
 const FPU=()=>(($('#kfp')&&$('#kfp').value)||'').trim().replace(/\/+$/,''),FP=u=>{const p=FPU();return p?p+'?url='+encodeURIComponent(u):u};
+/* ===== DERIV r14 · feed spot FX/metal real-time tanpa key (WebSocket publik). Dipakai sebelum Kraken-sintetis/Yahoo ===== */
+const DV={ws:null,pend:new Map(),id:0,ccy:'AUD|CAD|CHF|EUR|GBP|JPY|NZD|USD',g:{'1m':60,'5m':300,'15m':900,'1h':3600,'4h':14400,'1d':86400},
+ sym(s){const u=String(s).toUpperCase().replace('/','');return(new RegExp('^('+DV.ccy+')('+DV.ccy+')$').test(u)&&u.slice(0,3)!==u.slice(3)||/^(XAU|XAG|XPT|XPD)USD$/.test(u))?'frx'+u:null},
+ ok(s,tf){return !!DV.sym(s)&&!!DV.g[tf]},
+ open(){if(DV.ws&&DV.ws.readyState===1)return Promise.resolve(DV.ws);if(DV.wp)return DV.wp;
+  DV.wp=new Promise((res,rej)=>{let w;try{w=new WebSocket('wss://ws.derivws.com/websockets/v3?app_id=1089')}catch(e){DV.wp=null;return rej(e)}
+   const t=setTimeout(()=>{try{w.close()}catch(e){}DV.wp=null;rej(new Error('Deriv timeout'))},7000);
+   w.onopen=()=>{clearTimeout(t);DV.ws=w;DV.wp=null;res(w)};
+   w.onmessage=m=>{try{const j=JSON.parse(m.data),p=DV.pend.get(j.req_id);if(p){DV.pend.delete(j.req_id);clearTimeout(p.t);j.error?p.rej(new Error(j.error.message||'Deriv error')):p.res(j)}}catch(e){}};
+   w.onclose=w.onerror=()=>{clearTimeout(t);if(DV.ws===w)DV.ws=null;DV.wp=null;DV.pend.forEach(p=>{clearTimeout(p.t);p.rej(new TypeError('Deriv socket closed'))});DV.pend.clear();rej(new TypeError('Deriv unreachable'))}});
+  return DV.wp},
+ async req(o){const w=await DV.open(),id=++DV.id;return new Promise((res,rej)=>{const t=setTimeout(()=>{DV.pend.delete(id);rej(new Error('Deriv timeout'))},8000);DV.pend.set(id,{res,rej,t});try{w.send(JSON.stringify(Object.assign({req_id:id},o)))}catch(e){DV.pend.delete(id);clearTimeout(t);rej(e)}})},
+ async raw(sym,tf){const j=await DV.req({ticks_history:DV.sym(sym),adjust_start_time:1,count:500,end:'latest',style:'candles',granularity:DV.g[tf]});
+  const d=(j.candles||[]).map(c=>({t:c.epoch*1e3,o:+c.open,h:+c.high,l:+c.low,c:+c.close,v:0})).filter(c=>c.c>0).sort((a,b)=>a.t-b.t);if(d.length<30)throw new Error('Deriv: candle kurang');return d}};
 const KF={dead:{},good:null,src:'',on:true,iv:{'1m':'1m','5m':'5m','15m':'15m','1h':'60m','4h':'60m','1d':'1d','1w':'1wk'},rg:{'1m':'7d','5m':'60d','15m':'60d','1h':'730d','4h':'730d','1d':'5y','1w':'10y'},
  IDX:{SPX:'^GSPC',NDX:'^NDX',DJI:'^DJI',DXY:'DX-Y.NYB',VIX:'^VIX',US30:'^DJI',NAS100:'^NDX',SPX500:'^GSPC'},
  y:s=>{s=s.toUpperCase();if(KF.IDX[s])return KF.IDX[s];if(/^[A-Z]{3,5}\/[A-Z]{3}$/.test(s)){const[a,b]=s.split('/');return /^(BTC|ETH|SOL|XRP|BNB|DOGE|ADA|LTC|AVAX|LINK|DOT)$/.test(a)?a+'-'+b:a+b+'=X'}return s.replace('/','-')},
@@ -615,6 +629,7 @@ async function krFx(sym,tf){const[a,b]=sym.split('/'),[A,B]=await Promise.all([k
   return ks.map(t=>{const p=A?A.get(t):u,q=B?B.get(t):u,o=p.o/q.o,c=p.c/q.c;return{t,o,c,h:Math.max(o,c,p.h/q.c,p.c/q.l),l:Math.min(o,c,p.l/q.c,p.c/q.h),v:(p.v||0)+(q.v||0)}})}
 async function kfRaw(sym,tf){
   const U=sym.toUpperCase();
+  if(DV.ok(U,tf)&&!(KF.dead.dv&&Date.now()-KF.dead.dv<12e4)){try{const d=await DV.raw(U,tf);KF.good=null;KF.src='Deriv · spot real-time';KF.dv='';return d}catch(e){KF.dv=String(e&&e.message||e).slice(0,50);if(e&&(e instanceof TypeError||/timeout|unreachable/i.test(e.message||'')))KF.dead.dv=Date.now()}}
   if(/^[A-Z]{3}\/[A-Z]{3}$/.test(U)&&!(KF.dead.kr&&Date.now()-KF.dead.kr<12e4)){try{const d=await krFx(U,tf);if(d&&d.length>=30){KF.good=null;KF.src='Kraken FX'+(FPU()?' via your Worker':'');return d}}catch(e){KF.kr=e instanceof TypeError?'blocked: network, DNS or CORS':e&&e.name==='AbortError'?'timeout':e===0?'HTTP error or empty reply':String(e&&e.message||e).slice(0,50);if(e&&(e.name==='AbortError'||e instanceof TypeError))KF.dead.kr=Date.now()}}
   const path=`/v8/finance/chart/${encodeURIComponent(KF.y(sym))}?interval=${KF.iv[tf]}&range=${KF.rg[tf]}&includePrePost=false`,errs=[];
   const order=[KF.good,0,1,2,3].filter((x,i,a)=>x!=null&&a.indexOf(x)===i);
@@ -1302,6 +1317,14 @@ const S={candles:[],A:null,sig:null,htfTrend:null,count:120,offset:0,mouse:null,
 
 /* ===== CHART ===== */
 const cv=$('#cv'),ctx=cv.getContext('2d');let W=0,Hh=0,dpr=1;
+/* r14: cap sumber + candle terakhir di setiap gambar (juga di PNG), dan layar NO LIVE DATA tanpa candle palsu */
+function paintNoData(){const n=S.noData;if(!n)return;ctx.save();ctx.fillStyle='#ef5350';ctx.textAlign='center';ctx.font='700 '+Math.max(14,Math.min(26,W/22))+'px system-ui,sans-serif';
+  ctx.fillText('NO LIVE DATA · '+n.sym+' '+n.tf,W/2,Hh/2-14);ctx.fillStyle='#9aa4b2';ctx.font='500 '+Math.max(11,Math.min(14,W/50))+'px system-ui,sans-serif';
+  const w=(n.why||'').match(/.{1,70}(\s|$)/g)||[];w.slice(0,3).forEach((l,i)=>ctx.fillText(l.trim(),W/2,Hh/2+12+i*18));
+  ctx.fillText('No candles are shown and no SMC signal is computed until a real feed answers.',W/2,Hh/2+12+Math.min(3,w.length)*18+10);ctx.restore()}
+function stampSrc(){try{const c=S.candles;if(!c||!c.length||S.noData)return;const lb=c[c.length-1],t=($('#src')&&$('#src').textContent||'').slice(0,90);
+  ctx.save();ctx.font='600 10px system-ui,sans-serif';ctx.textAlign='left';ctx.fillStyle=S.demo?'#ef5350':'#7d8a9c';ctx.fillText(t+' · fetched '+new Date().toISOString().slice(11,16)+'Z',8,Hh-8);ctx.restore()}catch(e){}}
+const _drawR14=draw;draw=function(){_drawR14.apply(this,arguments);stampSrc()};
 function resize(){
   const r=cv.parentElement.getBoundingClientRect();dpr=Math.min(window.devicePixelRatio||1,3);
   cv.width=r.width*dpr;cv.height=r.height*dpr;cv.style.width=r.width+'px';cv.style.height=r.height+'px';W=r.width;Hh=r.height;draw();
@@ -1309,7 +1332,7 @@ function resize(){
 window.addEventListener('resize',resize);
 function draw(){const fmt=(p,s)=>fmt0(p,s||S.sym);
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#0b0f17';ctx.fillRect(0,0,W,Hh);
-  const c=S.candles,A=S.A;if(!c.length||!A)return;
+  const c=S.candles,A=S.A;if(!c.length||!A){if(S.noData)paintNoData();return}
   const ml=4,mr=(W<600?58:74),mt=8,mb=24,pw=W-ml-mr,ph=Hh-mt-mb,PAD=8,end=c.length-S.offset,start=end-S.count,bw=pw/(S.count+PAD);
   const X=i=>ml+(i-start+.5)*bw,vs=Math.max(0,start);
   let mn=Infinity,mx=-Infinity;for(let i=vs;i<end;i++){mn=Math.min(mn,c[i].l);mx=Math.max(mx,c[i].h)}
@@ -1615,14 +1638,18 @@ try{if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.servi
 
 /* ===== MAIN LOAD ===== */
 function setSrc(t,c){const b=$('#src');b.textContent=t;b.className='badge '+(c||'')}
+function noLive(sym,tf,why){
+  S.noData={sym,tf,why:String(why||'unknown').slice(0,160)};S.demo=true;S.candles=[];S.A=null;S.sig=null;S.htfTrend=null;S.cp=null;S.closed=false;
+  setSrc('NO LIVE DATA · '+S.noData.why.slice(0,50),'demo');$('#px').textContent='—';
+  try{renderPanel()}catch(e){}try{draw()}catch(e){}}
 async function load(force){
   const sym=$('#sym').value.trim().toUpperCase()||'XAU/USD',tf=$('#tf').value,n=clamp(+$('#swl').value||5,2,15);
   const tok=S.tok=(S.tok||0)+1;let data,live=false;S.sym=sym;S.cur=sym;S.closed=false;S.cp=null;setSrc('Loading…');
   if(S.mode==='csv'&&S.csv){data=S.csv;setSrc('CSV data')}
-  else if(!KEY()){data=demo(tf);setSrc('DEMO · enter Twelve Data key','demo')}
+  else if(!KEY()){return noLive(sym,tf,'enter a key or use a keyless source')}
   else try{data=await td(sym,tf,force,()=>tok!==S.tok);if(tok!==S.tok)return;live=true;const lb=data.lv||data[data.length-1],op=mkt(sym).open,st=op&&Date.now()-lb.t>2.5*TFMS[tf];S.closed=!op||st;setSrc(((data.src||'Data')+' · ')+'last bar '+new Date(lb.t).toISOString().slice(5,16).replace('T',' ')+'Z'+(data.stale?' · CACHED: credit limit hit':st?' · STALE DATA':!op?' · MARKET CLOSED':''),S.closed?'demo':'live')}
-  catch(e){if(tok!==S.tok)return;data=demo(tf);setSrc('DEMO · '+String(e.message).slice(0,60),'demo');log(sym+': '+e.message)}
-  S.demo=!live&&!(S.mode==='csv'&&S.csv);
+  catch(e){if(tok!==S.tok)return;log(sym+': '+e.message);return noLive(sym,tf,e.message)}
+  S.noData=null;S.demo=!live&&!(S.mode==='csv'&&S.csv);
   S.candles=data.lv?data.concat([data.lv]):data;S.A=analyze(data,n);S.htfTrend=null;S.vp=vprofile(data,LB[tf]);S.amd=amd(data,S.A,S.vp);
   S.btKey=sym+'|'+tf+'|'+S.mode+'|'+data[data.length-1].t+'|'+n+'|'+(+$('#spr').value||0);
   S.sig=buildSignal(data,S.A,null,data.px,{sym});renderPanel();draw();
