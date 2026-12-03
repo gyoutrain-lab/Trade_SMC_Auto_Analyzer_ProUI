@@ -450,6 +450,7 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
       <select id="pre"></select>
       <select id="scStyle"><option value="1s">Tick · 1s</option><option value="5s">Tick · 5s</option><option value="15s">Tick · 15s</option><option value="30s">Tick · 30s</option><option value="1m">Scalp · 1m</option><option value="5m">Scalp · 5m</option><option value="15m">Intraday · 15m</option><option value="1h" selected>Day · 1h</option><option value="4h">Swing · 4h</option><option value="1d">Position · 1D</option></select>
       <label class="chk"><input type="checkbox" id="scHtf" checked> HTF filter (2× credits)</label>
+      <label class="chk" title="Ambil candle dari feed gratis (MT5/Binance/Yahoo/Kraken) lebih dulu, paralel. Twelve Data hanya cadangan."><input type="checkbox" id="scFast" checked> Fast scan (free feed first)</label>
       <label class="chk">Credits/min <input id="cpm" type="number" value="8" min="1"></label>
       <button class="primary" id="scan">Scan</button><button id="stop">Stop</button><button id="alAll" title="Menghitung konfluensi antar-TF (≈6 kredit per simbol) untuk N baris teratas hasil scan, berurutan">⚡ Hitung konfluensi top</button><label class="chk"><input id="alN" type="number" value="3" min="1" max="8" style="width:52px"></label><span class="badge" id="prog">idle</span>
       <label class="chk"><input type="checkbox" id="asc"> Live auto-scan</label><span class="badge" id="cr">credits today ≈ 0/800</span>
@@ -755,6 +756,19 @@ async function tdApi(sym,tf,force,abort,strict){
     cd.lv=lf?d[d.length-1]:null;cd.px=d[d.length-1].c;cd.stale=false;cd.src='Twelve Data';const at=Date.now();cache.set(k,{at,d:cd});savePers(k,at,cd);return cd;
   }
 }
+/* ===== FAST SCAN r13 · paralel + free-feed-first (Twelve Data hanya cadangan saat Source=Smart) =====
+   Penyebab lambat: scan berjalan 1 simbol per satu, HTF di putaran kedua, dan mode Smart+key mengirim FX/saham ke Twelve Data (8 req/menit) lebih dulu. */
+const SC_CONC=5;
+async function scPool(items,n,fn){let i=0;await Promise.all(Array.from({length:Math.max(1,Math.min(n,items.length))},async()=>{while(i<items.length){const k=i++;await fn(items[k],k)}}))}
+async function scTd(sym,tf){
+  if(TFMS[tf]<6e4)return tdS(sym,tf);
+  const fe=$('#scFast');
+  if(DS()!=='smart'||(fe&&!fe.checked))return td(sym,tf);
+  if(MT.use(sym,tf)){try{return await mtTd(sym,tf)}catch(e){if(e&&e.message==='superseded')throw e;MT.fail(e)}}
+  if(BN.ok(sym))return td(sym,tf);
+  try{return await kfTd(sym,tf)}catch(e){}
+  return td(sym,tf)}
+(()=>{const e=$('#scFast');if(!e)return;e.checked=store('scFast')!=='0';e.addEventListener('change',()=>store('scFast',e.checked?'1':'0'))})();
 function demo(tf){
   let p=100,seed=42,arr=[],drift=.002;
   const r=()=>{seed=(seed*16807)%2147483647;return seed/2147483647},t0=Date.now()-500*TFMS[tf];
@@ -1738,26 +1752,24 @@ function renderScan(){
 }
 async function scan0(){
   if(!KEY()){$('#prog').textContent='enter API key';return}
-  const st=$('#scStyle').value,n=clamp(+$('#swl').value||5,2,15),list=[...new Set($('#wl').value.split(/[\s,]+/).filter(Boolean).map(s=>s.toUpperCase()))],useH=$('#scHtf').checked,per=gap()/1000,D=(S.D=S.D||{});
+  const st=$('#scStyle').value,n=clamp(+$('#swl').value||5,2,15),list=[...new Set($('#wl').value.split(/[\s,]+/).filter(Boolean).map(s=>s.toUpperCase()))],useH=$('#scHtf').checked,D=(S.D=S.D||{});
   S.scan=[];S.stop=false;
-  const eta=k=>{const t=Math.round(k*per);return t>=90?Math.round(t/60)+' min':t+'s'};
-  const build=(sym,h)=>{const d=D[sym],A=analyze(d,n);S.cur=sym;return{sym,A,h,sg:buildSignal(d,A,h,d.px),am:amd(d,A,vprofile(d,LB[st]))}};
-  for(let i=0;i<list.length&&!S.stop;i++){
-    const sym=list[i];$('#prog').textContent=`Step 1/${useH?2:1} · ${i+1}/${list.length} ${sym} · ~${eta(list.length-i+(useH?list.length:0))} left`;
-    try{D[sym]=await tdS(sym,st);S.scan.push(build(sym,null))}catch(e){S.scan.push({sym,err:e.message})}
-    renderScan();
-  }
-  if(useH&&!S.stop){
-    const sc=r=>Math.max(r.sg.longScore||0,r.sg.shortScore||0),order=S.scan.filter(r=>!r.err).sort((a,b)=>sc(b)-sc(a));
-    for(let i=0;i<order.length&&!S.stop;i++){
-      const r=order[i];$('#prog').textContent=`Step 2/2 · higher-timeframe check ${i+1}/${order.length} ${r.sym} · ~${eta(order.length-i)} left`;
-      try{const ha=analyze(await td(r.sym,HTF[st]),n),h=ha.trend;Object.assign(r,build(r.sym,h));r.ha=ha.atr[ha.atr.length-1]}catch(e){}
-      renderScan();
-    }
-  }
+  const t0=Date.now(),total=list.length;let done=0;
+  const build=(sym,h)=>{const d=D[sym],A=analyze(d,n);S.cur=sym;try{return{sym,A,h,sg:buildSignal(d,A,h,d.px),am:amd(d,A,vprofile(d,LB[st]))}}finally{S.cur=null}};
+  $('#prog').textContent=`Scanning ${total} symbols in parallel…`;
+  /* satu putaran: candle utama + HTF diambil bersamaan per simbol, simbol berjalan paralel, tabel terisi progresif */
+  await scPool(list,SC_CONC,async sym=>{
+    if(S.stop)return;
+    try{
+      const [d,ha]=await Promise.all([scTd(sym,st),useH&&HTF[st]?scTd(sym,HTF[st]).then(x=>analyze(x,n)).catch(()=>null):Promise.resolve(null)]);
+      if(S.stop)return;
+      D[sym]=d;const r=build(sym,ha?ha.trend:null);if(ha)r.ha=ha.atr[ha.atr.length-1];S.scan.push(r)
+    }catch(e){S.scan.push({sym,err:e.message})}
+    done++;$('#prog').textContent=`Scanning ${done}/${total} · ${Math.round((Date.now()-t0)/1000)}s`;try{renderScan()}catch(e){}
+  });
   S.cur=null;
   const top=S.scan.filter(r=>!r.err&&r.sg.entry!=null);
-  $('#prog').textContent=S.stop?'stopped':`done · ${top.length} setup(s)`+(useH?'':' (no HTF check)');
+  $('#prog').textContent=S.stop?'stopped':`done in ${Math.round((Date.now()-t0)/1000)}s · ${top.length} setup(s)`+(useH?'':' (no HTF check)');
   if(top.length){const b=top.sort((a,b)=>b.sg.score-a.sg.score)[0];log(`Screener ${STYLE[st]}: best ${b.sym} ${b.sg.status} @ ${fmt(b.sg.entry,b.sym)}`);notify(`${b.sym} ${b.sg.status}`)}
 }
 async function scan(){if(S.scanBusy)return;S.scanBusy=true;try{await scan0()}finally{S.scanBusy=false}}
@@ -1777,11 +1789,12 @@ async function autoCycle(){
     if(TDK()&&KF.good===null&&useCr(0)>=CRL()-30){$('#asc').checked=false;$('#prog').textContent='Daily free-credit budget nearly used: live auto-scan paused';return}
     const st=$('#scStyle').value,n=clamp(+$('#swl').value||5,2,15),useH=$('#scHtf').checked,open=S.scan.filter(r=>!r.err&&mkt(r.sym).open);
     if(!open.length){$('#prog').textContent='Live · all markets closed, waiting';S.asNext=Date.now()+300000;return}
-    for(const r of open){if(!$('#asc').checked)break;$('#prog').textContent='Live · checking '+r.sym;
-      const old=S.D[r.sym],d=await tdS(r.sym,st);
-      if(d!==old){S.D[r.sym]=d;let h=r.h;if(useH)try{const ha=analyze(await td(r.sym,HTF[st]),n);h=ha.trend;r.ha=ha.atr[ha.atr.length-1]}catch(e){}const b=sk(r);Object.assign(r,sbuild(r.sym,h,st,n));chg(r,b)}}
-    for(const r of S.scan.filter(r=>!r.err&&r.sg.entry!=null&&r.sg.dist<=1.5&&Date.now()-(r.pxAt||0)>18e4&&mkt(r.sym).open)){if(!$('#asc').checked)break;$('#prog').textContent='Live · price '+r.sym;
-      try{r.pxAt=Date.now();const p=await livePx(r.sym);if(p){S.D[r.sym].px=p;const b=sk(r);Object.assign(r,sbuild(r.sym,r.h,st,n));chg(r,b)}}catch(e){}}
+    $('#prog').textContent='Live · checking '+open.length+' markets';
+    await scPool(open,SC_CONC,async r=>{if(!$('#asc').checked)return;
+      try{const old=S.D[r.sym],d=await scTd(r.sym,st);
+      if(d!==old){S.D[r.sym]=d;let h=r.h;if(useH&&HTF[st])try{const ha=analyze(await scTd(r.sym,HTF[st]),n);h=ha.trend;r.ha=ha.atr[ha.atr.length-1]}catch(e){}const b=sk(r);Object.assign(r,sbuild(r.sym,h,st,n));chg(r,b)}}catch(e){}});
+    await scPool(S.scan.filter(r=>!r.err&&r.sg.entry!=null&&r.sg.dist<=1.5&&Date.now()-(r.pxAt||0)>18e4&&mkt(r.sym).open),SC_CONC,async r=>{if(!$('#asc').checked)return;
+      try{r.pxAt=Date.now();const p=await livePx(r.sym);if(p){S.D[r.sym].px=p;const b=sk(r);Object.assign(r,sbuild(r.sym,r.h,st,n));chg(r,b)}}catch(e){}});
     renderScan();
     $('#prog').textContent='Live · updated '+new Date().toLocaleTimeString()+' · '+S.scan.filter(r=>!r.err&&r.sg.entry!=null).length+' active plan(s)';
     S.asNext=Date.now()+60000;
@@ -1805,12 +1818,11 @@ $('#asc').addEventListener('change',()=>{S.asNext=0;if(!$('#asc').checked)$('#pr
   try{
    const n=clamp(+$('#swl').value||5,2,15),useH=$('#scHtf').checked,D=(S.D=S.D||{}),syms=S.scan.map(r=>r.sym),total=syms.length;let done=0;
    $('#prog').textContent='Ganti kelompok '+(STYLE[st]||st)+' · 0/'+total;
-   await pool(syms,4,async sym=>{
+   await pool(syms,SC_CONC+1,async sym=>{
     if(my!==gen)return;
     let row=null;
     try{
-     const d=await tdS(sym,st);if(my!==gen)return;D[sym]=d;let h=null,ha=null;
-     if(useH)try{ha=analyze(await td(sym,HTF[st]),n);h=ha.trend}catch(e){}
+     const [d,ha0]=await Promise.all([scTd(sym,st),useH&&HTF[st]?scTd(sym,HTF[st]).then(x=>analyze(x,n)).catch(()=>null):Promise.resolve(null)]);if(my!==gen)return;D[sym]=d;let h=ha0?ha0.trend:null,ha=ha0;
      if(my!==gen)return;
      row=sbuild(sym,h,st,n);if(ha)row.ha=ha.atr[ha.atr.length-1];
     }catch(e){row={sym,err:e.message}}
@@ -2030,24 +2042,25 @@ function alarm(msg,lvl){
   const w=$('#adWa'),s=$('#adSms');w.href='https://wa.me/'+wa()+'?text='+encodeURIComponent(msg);s.href='sms:+'+wa()+'?body='+encodeURIComponent(msg);w.style.display=s.style.display='';
   clearInterval(AD.ft);const t0=document.title;let k=0;AD.ft=setInterval(()=>{document.title=k++%2?t0:'🚨 '+lvl+' '+msg.slice(0,30);if(k>24){clearInterval(AD.ft);document.title=t0}},700);log('ALERT '+lvl+': '+msg)}
 async function universe(){
+  if(AD.uni&&Date.now()-AD.uni.at<9e4)return AD.uni.v;
   let rows=null;
   const T=[async()=>(await _J('https://fapi.binance.com/fapi/v1/ticker/24hr')).map(x=>({s:x.symbol,chg:+x.priceChangePercent,qv:+x.quoteVolume,rg:(+x.highPrice-+x.lowPrice)/+x.lastPrice*100})),
     async()=>(await _J('https://api.bitget.com/api/v2/mix/market/tickers?productType=usdt-futures')).data.map(x=>({s:x.symbol,chg:+x.change24h*100,qv:+x.usdtVolume,rg:(+x.high24h-+x.low24h)/+x.lastPr*100})),
     async()=>(await _J('https://api.bybit.com/v5/market/tickers?category=linear')).result.list.map(x=>({s:x.symbol,chg:+x.price24hPcnt*100,qv:+x.turnover24h,rg:(+x.highPrice24h-+x.lowPrice24h)/+x.lastPrice*100})),
     async()=>(await _J('https://www.okx.com/api/v5/market/tickers?instType=SWAP')).data.filter(x=>/-USDT-SWAP$/.test(x.instId)).map(x=>({s:x.instId.replace('-USDT-SWAP','USDT'),chg:(+x.last-+x.open24h)/+x.open24h*100,qv:+x.volCcy24h*+x.last,rg:(+x.high24h-+x.low24h)/+x.last*100})),
     async()=>(await _J('https://api.gateio.ws/api/v4/futures/usdt/tickers')).map(x=>({s:x.contract.replace('_',''),chg:+x.change_percentage,qv:+x.volume_24h_quote,rg:(+x.high_24h-+x.low_24h)/+x.last*100}))];
-  for(const f of T){try{rows=await f();if(rows&&rows.length)break}catch(e){}}
+  rows=await new Promise(res=>{let left=T.length;T.forEach(f=>{let p;try{p=Promise.resolve(f())}catch(e){p=Promise.reject(e)}p.then(r=>{if(r&&r.length)res(r);else if(--left===0)res(null)},()=>{if(--left===0)res(null)})})});
   if(!rows)throw new Error('universe unavailable');
   rows=rows.filter(x=>/USDT$/.test(x.s)&&x.qv>3e7&&isFinite(x.chg)&&isFinite(x.rg));
   rows.forEach(x=>{x.act=Math.min(Math.abs(x.chg)/4,1)*45+Math.min(x.rg/8,1)*30+Math.min(Math.log10(x.qv/3e7)/2.5,1)*25;x.sym=x.s.replace(/USDT$/,'/USD')});
   rows.sort((a,b)=>b.act-a.act);const top=rows.slice(0,12);
   ['XAU/USD','XAG/USD'].forEach(m=>{if(!top.find(x=>x.sym===m)){const x=rows.find(y=>y.sym===m)||{sym:m,act:30,chg:0};top.push(x)}});
-  top.forEach(x=>BN.set.add(x.sym));return top}
+  top.forEach(x=>BN.set.add(x.sym));AD.uni={at:Date.now(),v:top};return top}
 async function one(u,ss){
-  const sym=u.sym,n=clamp(+$('#swl').value||5,2,15),d=await td(sym,'15m'),h=await td(sym,'1h'),px=(await livePx(sym).catch(()=>null))||d.px,A=analyze(d,n),ht=analyze(h,n).trend;
+  const sym=u.sym,n=clamp(+$('#swl').value||5,2,15),[d,h,lp]=await Promise.all([scTd(sym,'15m'),scTd(sym,'1h'),livePx(sym).catch(()=>null)]),px=lp||d.px,A=analyze(d,n),ht=analyze(h,n).trend;
   S.cur=sym;let sg;try{sg=buildSignal(d,A,ht,px,{sym})}finally{S.cur=null}
   const atr=A.atr[d.length-1],cost=INFO(sym,px).spr/atr,pct=atr/px*100,w=d.slice(-30),er=Math.abs(w[w.length-1].c-w[0].c)/(w.slice(1).reduce((a,x,i)=>a+Math.abs(x.c-w[i].c),0)||1),chop=er<.2;
-  if(sg.entry!=null&&sg.inZone){try{const ld=await td(sym,'5m'),la=analyze(ld,n),e=la.events[la.events.length-1];sg.conf=!!(e&&e.dir===sg.dir&&e.real&&ld.length-1-e.idx<=12&&ld[e.idx].t>=(sg.tapT||0)-TFMS['15m']/2)}catch(x){}}
+  if(sg.entry!=null&&sg.inZone){try{const ld=await scTd(sym,'5m'),la=analyze(ld,n),e=la.events[la.events.length-1];sg.conf=!!(e&&e.dir===sg.dir&&e.real&&ld.length-1-e.idx<=12&&ld[e.idx].t>=(sg.tapT||0)-TFMS['15m']/2)}catch(x){}}
   let sc=u.act*.30+Math.min(er/.45,1)*20+(1-Math.min(cost*5,1))*15+ss[1]*10+(sg.entry!=null?(sg.verified?25:8):0);
   if(chop)sc*=.6;
   return{sym,sg,atr,px,cost,pct,er,chop,ht,chg:u.fb&&d.length>97?(px-d[d.length-97].c)/d[d.length-97].c*100:u.chg,sc:Math.round(sc)}}
@@ -2057,7 +2070,7 @@ function levels(r){const p=r.sg.plan,dir=r.sg.dir;if(!p)return'';const risk=Math
 async function run(){
   if(AD.busy)return;AD.busy=true;
   try{const ss=sess();let U;let fb=false;try{U=await universe()}catch(e){fb=true;U=['XAU/USD','XAG/USD'].map(m=>({sym:m,act:40,chg:0,fb:true}))}
-    const R=[];for(let i=0;i<U.length;i+=4)R.push(...await Promise.all(U.slice(i,i+4).map(u=>one(u,ss).catch(e=>({sym:u.sym,err:e.message,sc:-1})))));
+    const R=new Array(U.length);await scPool(U,6,async(u,i)=>{R[i]=await one(u,ss).catch(e=>({sym:u.sym,err:e.message,sc:-1}))});
     R.sort((a,b)=>b.sc-a.sc);const ok=R.filter(r=>!r.err),best=ok.find(r=>r.sg.entry!=null&&!r.chop)||ok.find(r=>r.sg.plan&&!r.chop)||ok[0];
     const tr=r=>r.chop?'<span class="warn">CHOP</span>':r.ht>0?'<span class="up">Bull</span>':r.ht<0?'<span class="dn">Bear</span>':'–';
     let h=`<div><b>${ss[0]}</b> · scanned ${ok.length} market${ok.length>1?'s':''} · feed ${BN.src||'?'} · build r7 · ${new Date().toLocaleTimeString()}</div>${fb?'<div class="hint warn">Market-wide scan unavailable (ticker feeds blocked here), so only gold and silver are scanned. Turn on Cloudflare WARP or Private DNS one.one.one.one, then reload.</div>':''}<div style="overflow-x:auto"><table><thead><tr><th>Asset</th><th>Score</th><th>24h</th><th>Trend</th><th>Trendiness</th><th>Status (15m)</th></tr></thead><tbody>`+ok.slice(0,10).map(r=>`<tr data-s="${r.sym}" style="cursor:pointer"><td>${r.sym}${r===best?' ★':''}</td><td>${r.sc}</td><td class="${r.chg>=0?'up':'dn'}">${r.chg.toFixed(1)}%</td><td>${tr(r)}</td><td>${(r.er*100).toFixed(0)}%</td><td>${esc(r.sg.status)}${r.sg.verified?' · verified':''}</td></tr>`).join('')+'</tbody></table></div>';
@@ -2110,8 +2123,8 @@ function sessCur(){const n=new Date(),h=n.getUTCHours()+n.getUTCMinutes()/60,c=[
 async function autoPick(n){
   if(AD.auto&&Date.now()-AD.auto.at<9e5)return AD.auto.list;
   const h=new Date().getUTCHours(),cur=sessCur(),cand=FXP.filter(s=>mkt(s).open&&(/^XA[UG]/.test(s)?h>=7&&h<17:s.split('/').some(x=>cur.includes(x)))),sc=[];
-  for(const s of cand){try{const d=await td(s,'1h'),A=analyze(d,n),L=d.length,a=A.atr[L-1],px=d.px!=null?d.px:d[L-1].c,e=envChk(d,A,L),cost=INFO(s,px).spr/a,bal=+$('#bal').value||0,q=quoteUSD(s,px);if(bal>0&&bal<=200&&q&&.01*cs(s)*1.5*a*q/bal>.25)continue;
-    if(cost<=.2&&e.er>=.2&&e.ratio>=.6&&e.ratio<=1.8)sc.push({s,v:Math.min(e.er/.45,1)*50+(1-Math.min(cost*5,1))*30+Math.min(e.ratio,1.4)/1.4*20})}catch(x){}}
+  await scPool(cand,SC_CONC,async s=>{try{const d=await scTd(s,'1h'),A=analyze(d,n),L=d.length,a=A.atr[L-1],px=d.px!=null?d.px:d[L-1].c,e=envChk(d,A,L),cost=INFO(s,px).spr/a,bal=+$('#bal').value||0,q=quoteUSD(s,px);if(bal>0&&bal<=200&&q&&.01*cs(s)*1.5*a*q/bal>.25)return;
+    if(cost<=.2&&e.er>=.2&&e.ratio>=.6&&e.ratio<=1.8)sc.push({s,v:Math.min(e.er/.45,1)*50+(1-Math.min(cost*5,1))*30+Math.min(e.ratio,1.4)/1.4*20})}catch(x){}});
   sc.sort((x,y)=>y.v-x.v);AD.auto={at:Date.now(),list:sc.slice(0,4).map(x=>x.s),cand:cand.length};return AD.auto.list}
 const hintAuto=()=>AD.auto?`<div class="hint">Auto watchlist (${AD.auto.cand} open markets checked, refreshed every 15 min${(+$('#bal').value||1e9)<=200?', only markets your balance can carry at 0.01 lot':''}): <b>${AD.auto.list.join(', ')||'none passes the spread / trend filter right now'}</b>${TDK()?'':' · add a Twelve Data key to include forex'}</div>`:'';
 async function tfRun(){
@@ -2119,12 +2132,13 @@ async function tfRun(){
   const n=clamp(+$('#swl').value||5,2,15),sel=tfSel(),rows=[];let syms=[],auto=false;
   try{
     {const m=($('#adTs').value||'').trim();auto=!m||/^auto$/i.test(m);syms=auto?await autoPick(n):m.split(/[\s,;]+/).filter(Boolean).map(x=>x.toUpperCase()).slice(0,4)}
-    for(const sym of syms)for(const tf of sel){
+    const jobs=[];for(const sym of syms)for(const tf of sel)jobs.push([sym,tf]);
+    await scPool(jobs,SC_CONC,async([sym,tf],ji)=>{
       let st='no setup',cls='';
       try{
         {const tdo=TDK()&&DS()!=='free';if(TFMS[tf]<(tdo?9e5:3e5)&&!BN.ok(sym))throw new Error('skipped below '+(tdo?'15m (saves Twelve Data credits)':'5m'))}
-        const d=await td(sym,tf),A=analyze(d,n);let ht=null;
-        try{if(HTF[tf]&&TFMS[HTF[tf]]>=6e4)ht=analyze(await td(sym,HTF[tf]),n).trend}catch(e){}
+        const d=await scTd(sym,tf),A=analyze(d,n);let ht=null;
+        try{if(HTF[tf]&&TFMS[HTF[tf]]>=6e4)ht=analyze(await scTd(sym,HTF[tf]),n).trend}catch(e){}
         const px=d.px!=null?d.px:d[d.length-1].c,L=d.length,f=x=>fmt(x,sym),a=A.atr[L-1],bs=[S.M,S.K,S.cur,S.demo];let sg,K;
         S.cur=sym;S.demo=false;try{sg=buildSignal(d,A,ht,px,{sym});K=crtFor(d,{sym,bt:true})}finally{S.M=bs[0];S.K=bs[1];S.cur=bs[2];S.demo=bs[3]}
         const nm=sym.replace('/',' '),hit=[];
@@ -2140,7 +2154,7 @@ async function tfRun(){
         if(hit.length){st=hit.map(h=>(h.dir>0?'BUY ':'SELL ')+h.kind).join(' + ');cls=hit[0].dir>0?'up':'dn';
           hit.filter(h=>!AD.ts[h.key]).forEach(h=>{AD.ts[h.key]=Date.now();svT();tfAlert(tf,h.dir,h.kind,h.txt);st+=' · alerted'})}
       }catch(e){st=String(e.message).slice(0,50);cls='warn'}
-      rows.push(`<tr><td>${sym}</td><td>${tf}</td><td class="${cls}">${esc(st)}</td></tr>`)}
+      rows[ji]=`<tr><td>${sym}</td><td>${tf}</td><td class="${cls}">${esc(st)}</td></tr>`});
     $('#adTl').innerHTML=(auto?hintAuto():'')+(rows.length?`<table><thead><tr><th>Symbol</th><th>TF</th><th>Early entry (${new Date().toLocaleTimeString()})</th></tr></thead><tbody>${rows.join('')}</tbody></table>`:(sel.length?'':'<div class="hint">Tick at least one timeframe.</div>'))
   }finally{AD.tb=false}}
 $('#adOn').addEventListener('click',()=>{AD.on=!AD.on;$('#adOn').textContent=AD.on?'Stop alerts':'Start alerts';
@@ -2274,8 +2288,11 @@ async function mdScan(){
   if(S.mdBusy)return;S.mdBusy=true;
   const tf=$('#mdTf').value,n=clamp(+$('#swl').value||5,2,15),bal=+$('#bal').value||0,cm=+$('#mdCm').value||0,list=MD_LIST,rows=[],R={};
   try{
-    for(let i=0;i<list.length;i++){const s=list[i];$('#mdOut').innerHTML=`<div class="hint">Loading ${s} (${i+1}/${list.length})…</div>`;
-      try{const d=await td(s,tf),A=analyze(d,n),L=d.length,px=d.px!=null?d.px:d[L-1].c;R[s]=px;rows.push({s,px,a:A.atr[L-1]})}catch(e){rows.push({s,err:String(e.message).slice(0,70)})}}
+    const out=new Array(list.length);let dn=0;
+    await scPool(list,SC_CONC,async(s,i)=>{
+      try{const d=await scTd(s,tf),A=analyze(d,n),L=d.length,px=d.px!=null?d.px:d[L-1].c;R[s]=px;out[i]={s,px,a:A.atr[L-1]}}catch(e){out[i]={s,err:String(e.message).slice(0,70)}}
+      dn++;$('#mdOut').innerHTML=`<div class="hint">Loading ${dn}/${list.length}…</div>`});
+    rows.push(...out);
     S.md={tf,rows};
     rows.forEach(r=>{if(r.err)return;const inf=INFO(r.s,r.px),need=Math.max(1.5*r.a,12*inf.spr),c=microCalc(r.s,r.px,r.px-need,null);if(!c){r.err='needs a USD pair in the list for the conversion';return}
       Object.assign(r,{need,loss:c.loss,pct:c.pct,cost:c.costPct/100,mlSL:c.mlSL,lvNeed:c.lvNeed,stops:c.stops,pips:need/MD_PIP(r.s),atrP:r.a/MD_PIP(r.s),minBal:c.loss/.1})});
