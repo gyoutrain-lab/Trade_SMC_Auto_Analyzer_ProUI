@@ -114,7 +114,7 @@ input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:var(--acc)
   body{font-size:14px}
   header{position:static;padding:10px;gap:8px}
   header h1{width:100%;font-size:16px;margin:0}
-  header #key{flex:1 1 150px;width:auto;min-width:0}
+  header #key,header #tik{flex:1 1 150px;width:auto;min-width:0}
   header #sym{flex:1 1 110px;width:auto;min-width:0;font-size:16px}
   header #tf{flex:1 1 130px}
   header #swl{width:56px}
@@ -376,8 +376,8 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 </head>
 <body>
 <header>
-  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r12 · Pro UI</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
-  <input id="key" type="password" placeholder="Optional: Twelve Data key (backup only; every symbol runs keyless)" title="Stored only in this browser"><button id="testKey">Test key</button><button id="netChk">Network check</button><select id="dsrc" class="adv" title="Where candles come from"><option value="auto">Source: Smart (MT5 Bridge if set, Twelve Data for FX/stocks if key, Binance for gold/crypto)</option><option value="td">Source: Twelve Data first (uses credits)</option><option value="mt5">Source: MT5 Bridge only (EA lokal, tanpa fallback)</option><option value="free">Source: free feeds only</option></select><input id="kfp" class="adv" type="text" placeholder="Optional: feed Worker URL (Kraken/Yahoo relay)" title="Your own Cloudflare Worker, see feed-proxy.js" style="width:210px"><input id="tdp" type="text" placeholder="Optional: proxy URL (if Twelve Data is blocked)" title="Your own Cloudflare Worker URL; leave empty normally" style="width:190px">
+  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r15 · Pro UI · Tiingo</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
+  <input id="key" type="password" placeholder="Optional: Twelve Data key (backup only; every symbol runs keyless)" title="Stored only in this browser"><button id="testKey">Test key</button><input id="tik" type="password" autocomplete="off" placeholder="Optional: Tiingo key (cadangan screener jika Twelve Data habis)" title="Tersimpan hanya di browser ini. Daftar gratis: tiingo.com, lalu Account, API, Token (tiingo.com/account/api/token)"><button id="testTik" title="Uji key Tiingo dan cakupan data: FX, emas, crypto, saham (memakai sekitar 4 request dari jatah 50 per jam)">Test Tiingo</button><button id="netChk">Network check</button><select id="dsrc" class="adv" title="Where candles come from"><option value="auto">Source: Smart (MT5 Bridge if set, Twelve Data for FX/stocks if key, Tiingo when Twelve Data runs out, Binance for gold/crypto)</option><option value="td">Source: Twelve Data first (uses credits)</option><option value="ti">Source: Tiingo first (gratis, 50 request/jam)</option><option value="mt5">Source: MT5 Bridge only (EA lokal, tanpa fallback)</option><option value="free">Source: free feeds only</option></select><input id="kfp" class="adv" type="text" placeholder="Optional: feed Worker URL (Kraken/Yahoo relay)" title="Your own Cloudflare Worker, see feed-proxy.js" style="width:210px"><input id="tdp" type="text" placeholder="Optional: proxy URL (if Twelve Data is blocked)" title="Your own Cloudflare Worker URL; leave empty normally" style="width:190px"><input id="tip" type="text" placeholder="Optional: proxy URL (if Tiingo is blocked)" title="Hanya jika browser memblokir api.tiingo.com (CORS/ISP). Worker Anda harus meneruskan path dan query ke https://api.tiingo.com. Kosongkan normalnya." style="width:190px">
   <input id="sym" type="text" value="XAU/USD" list="symlist" title="Twelve Data symbol">
   <datalist id="symlist"><option>XAU/USD<option>XAG/USD<option>EUR/USD<option>GBP/USD<option>USD/JPY<option>AUD/USD<option>SPY<option>QQQ<option>GLD<option>AAPL<option>NVDA<option>BTC/USD<option>ETH/USD<option>GBP/JPY<option>EUR/JPY<option>USD/CAD<option>IWM<option>MSFT<option>TSLA</datalist>
   <select id="tf"><option value="1s">1s Tick</option><option value="5s">5s Tick</option><option value="15s">15s Tick</option><option value="30s">30s Tick</option><option value="1m">1m Scalp</option><option value="5m">5m Scalp</option><option value="15m">15m Intraday</option><option value="1h" selected>1h Day</option><option value="4h">4h Swing</option><option value="1d">1D Position</option></select>
@@ -445,19 +445,19 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
     </div>
     <div class="legend"><span><i style="background:#f5b942"></i>1 Liquidity sweep</span><span><i style="background:#b388ff"></i>2 BOS / CHoCH ✓ real · ✗ fake</span><span><i style="background:#4f8cff"></i>3 Order block ★</span><span><i style="background:#26c6da"></i>4 FVG</span><span><i style="background:#66bb6a"></i>5 Confirmation</span><span><i style="background:#fff"></i>6 Entry · SL · TP</span></div>
   </div>
-  <div class="card"><h3>SMC Screener · Twelve Data</h3>
+  <div class="card"><h3>SMC Screener · Twelve Data + Tiingo (cadangan)</h3>
     <div class="ctl">
       <select id="pre"></select>
       <select id="scStyle"><option value="1s">Tick · 1s</option><option value="5s">Tick · 5s</option><option value="15s">Tick · 15s</option><option value="30s">Tick · 30s</option><option value="1m">Scalp · 1m</option><option value="5m">Scalp · 5m</option><option value="15m">Intraday · 15m</option><option value="1h" selected>Day · 1h</option><option value="4h">Swing · 4h</option><option value="1d">Position · 1D</option></select>
       <label class="chk"><input type="checkbox" id="scHtf" checked> HTF filter (2× credits)</label>
-      <label class="chk" title="Ambil candle dari feed gratis (MT5/Binance/Yahoo/Kraken) lebih dulu, paralel. Twelve Data hanya cadangan."><input type="checkbox" id="scFast" checked> Fast scan (free feed first)</label>
+      <label class="chk" title="Ambil candle dari feed gratis (MT5/Binance/Yahoo/Kraken) lebih dulu, paralel. Twelve Data, lalu Tiingo, hanya cadangan."><input type="checkbox" id="scFast" checked> Fast scan (free feed first)</label>
       <label class="chk">Credits/min <input id="cpm" type="number" value="8" min="1"></label>
       <button class="primary" id="scan">Scan</button><button id="stop">Stop</button><button id="alAll" title="Menghitung konfluensi antar-TF (≈6 kredit per simbol) untuk N baris teratas hasil scan, berurutan">⚡ Hitung konfluensi top</button><label class="chk"><input id="alN" type="number" value="3" min="1" max="8" style="width:52px"></label><span class="badge" id="prog">idle</span>
-      <label class="chk"><input type="checkbox" id="asc"> Live auto-scan</label><span class="badge" id="cr">credits today ≈ 0/800</span>
+      <label class="chk"><input type="checkbox" id="asc"> Live auto-scan</label><span class="badge" id="cr">credits today ≈ 0/800</span><span class="badge" id="tiq" hidden></span>
     </div>
     <textarea id="wl" rows="2"></textarea>
     <div id="scReco"></div><div style="overflow-x:auto"><table id="tbl"></table></div>
-    <div class="hint">Click a row to open it on the chart. <b>Rank</b> = active setup (+100, only when a valid entry plan exists) + confluence score ×10 (max 100) + in-zone bonus (+5) − distance to entry in ATR ÷ 10 (capped at 0.9). Hover a Rank cell for that row's arithmetic; select a symbol and read <b>Signal Journey</b> to see how its confluence formed candle by candle. Free plan = 8 credits/min: 1 symbol with HTF filter costs 2 credits, results are cached to save credits. <b>ATR/HTF</b>: ATR(14) of the scan timeframe / of its higher timeframe, in pips for forex and metals (hover for price and % of price; HTF shows – when the HTF filter is off). <b>ATR check</b>: CLEAN, CAUTION or AVOID from spread vs ATR, volatility regime, HTF ATR vs its normal ratio, stop size in ATR and TP1 size in HTF ATR (hover for every line). <b>Risk / Reward</b>: pips and dollars at 0.01 lot, reward net of spread and commission; a faded <i>ref</i> row is the normal 1.5 ATR stop when no setup exists, so you can still compare pairs. <b>Micro · 0.01 lot</b> column: judged for the balance in Position Size at the smallest lot. TAKE NOW or SET LIMIT appear only when the setup is verified (not fake), the higher timeframe agrees, the stop is at most 15% of the balance, TP1 pays 2R or more after spread and commission, and the margin level at the stop stays above 300%.</div>
+    <div class="hint">Click a row to open it on the chart. <b>Rank</b> = active setup (+100, only when a valid entry plan exists) + confluence score ×10 (max 100) + in-zone bonus (+5) − distance to entry in ATR ÷ 10 (capped at 0.9). Hover a Rank cell for that row's arithmetic; select a symbol and read <b>Signal Journey</b> to see how its confluence formed candle by candle. Free plan = 8 credits/min: 1 symbol with HTF filter costs 2 credits, results are cached to save credits. <b>Tiingo (cadangan)</b>: bila Twelve Data gagal atau kreditnya habis, candle diambil dari Tiingo (FX, emas/perak, crypto, saham/ETF AS via IEX; indeks dan futures tidak ada). Paket gratis dibatasi 50 request/jam, 1.000/hari dan 500 simbol/bulan. Badge Tiingo menghitung pemakaian dan menolak request sebelum batas terlewati; hasil di-cache sampai candle berikutnya tutup; HTF filter atau konfluensi memakai 2 sampai 6 request per simbol. Live tick tidak memakai Tiingo. <b>ATR/HTF</b>: ATR(14) of the scan timeframe / of its higher timeframe, in pips for forex and metals (hover for price and % of price; HTF shows – when the HTF filter is off). <b>ATR check</b>: CLEAN, CAUTION or AVOID from spread vs ATR, volatility regime, HTF ATR vs its normal ratio, stop size in ATR and TP1 size in HTF ATR (hover for every line). <b>Risk / Reward</b>: pips and dollars at 0.01 lot, reward net of spread and commission; a faded <i>ref</i> row is the normal 1.5 ATR stop when no setup exists, so you can still compare pairs. <b>Micro · 0.01 lot</b> column: judged for the balance in Position Size at the smallest lot. TAKE NOW or SET LIMIT appear only when the setup is verified (not fake), the higher timeframe agrees, the stop is at most 15% of the balance, TP1 pays 2R or more after spread and commission, and the margin level at the stop stays above 300%.</div>
   </div>
 </section>
 <aside>
@@ -523,7 +523,7 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 </main>
 <footer>
   Educational tool. Output is rule-based pattern detection, not financial advice; no strategy wins every trade and no filter can guarantee a setup is not a fake. "Verified" means every SMC gate (liquidity sweep, real structure shift, fresh order block, FVG, premium/discount, costs) passed and the replay edge is not negative. For gold and silver the Metals Desk adds session, volatility, chop, trend, news and margin-survival gates plus a direction lock; with a small balance even 0.01 lot can be too large for the stop, and the app will say so instead of showing an entry. Forex/metal feeds carry no true exchange volume: there, relative volume and profiles are range/time-at-price proxies and are labelled as such. Costs use typical spreads (override in Position Size). US holidays are not modelled. Forward-test on demo and manage risk.
-  Data: Twelve Data REST API (forex, metals, stocks, ETF, crypto; futures/indices depend on your plan). Open this file locally in a browser. Your API key is saved only in this browser (localStorage). Without a key the app runs on DEMO data.
+  Data: Twelve Data REST API (forex, metals, stocks, ETF, crypto; futures/indices depend on your plan). Backup feed: Tiingo REST (forex, gold/silver, crypto and US stocks/ETF via IEX; no indices or futures) takes over when Twelve Data fails or its credits run out; the free Tiingo plan allows 50 requests per hour, 1,000 per day and 500 symbols per month. Open this file locally in a browser. Your API key is saved only in this browser (localStorage). Without a key the app runs on DEMO data.
 </footer>
 <nav id="tabs" aria-label="Sections"><button data-t="chart"><i>📈</i>Chart</button><button data-t="sig"><i>🎯</i>Signal</button><button data-t="jr"><i>🧭</i>Journey</button><button data-t="desk"><i>🛠</i>Desks</button><button data-t="scr"><i>🔎</i>Screener</button><button data-t="more"><i>☰</i>More</button></nav>
 <script>
@@ -680,7 +680,7 @@ async function tdWhy(){
     :'Your internet works but '+TDB().replace('https://','')+' cannot be reached: your network (ISP or DNS) is blocking it. Fix: Android Settings > Network > Private DNS > one.one.one.one (or install Cloudflare 1.1.1.1 / WARP), then reload. Permanent fix: deploy the free Cloudflare Worker (worker/twelvedata-proxy.js) and paste its URL in the proxy box in the header.';
   S.tdw={at:Date.now(),m};return m}
 async function netCheck(){
-  const H=[['Cloudflare','https://www.cloudflare.com/cdn-cgi/trace'],['Google','https://www.gstatic.com/generate_204'],['Twelve Data',TDB()+'/time_series?symbol=EUR%2FUSD&interval=1h&outputsize=1&apikey=probe'],['Kraken FX (EUR/USD)','https://api.kraken.com/0/public/OHLC?pair=EURUSD&interval=60'],...(FPU()?[['Your Worker (Kraken)',FP('https://api.kraken.com/0/public/OHLC?pair=EURUSD&interval=60')]]:[]),['Yahoo Finance','https://query1.finance.yahoo.com/v8/finance/chart/EURUSD=X?interval=60m&range=5d'],['Binance','https://fapi.binance.com/fapi/v1/ping'],['Bybit','https://api.bybit.com/v5/market/time'],['ntfy','https://ntfy.sh/']],out=[];
+  const H=[['Cloudflare','https://www.cloudflare.com/cdn-cgi/trace'],['Google','https://www.gstatic.com/generate_204'],['Twelve Data',TDB()+'/time_series?symbol=EUR%2FUSD&interval=1h&outputsize=1&apikey=probe'],['Tiingo',TI.base()+'/api/test/?token=probe'],['Kraken FX (EUR/USD)','https://api.kraken.com/0/public/OHLC?pair=EURUSD&interval=60'],...(FPU()?[['Your Worker (Kraken)',FP('https://api.kraken.com/0/public/OHLC?pair=EURUSD&interval=60')]]:[]),['Yahoo Finance','https://query1.finance.yahoo.com/v8/finance/chart/EURUSD=X?interval=60m&range=5d'],['Binance','https://fapi.binance.com/fapi/v1/ping'],['Bybit','https://api.bybit.com/v5/market/time'],['ntfy','https://ntfy.sh/']],out=[];
   setSrc('Checking network…','demo');
   await Promise.all(H.map(async([n,u])=>{const t0=performance.now(),c=new AbortController();setTimeout(()=>c.abort(),7000);try{await fetch(u,{mode:'no-cors',cache:'no-store',signal:c.signal});out.push(n+': OK '+Math.round(performance.now()-t0)+' ms')}catch(e){out.push(n+': FAILED')}}));
   out.sort();const all=out.every(x=>x.includes('FAILED')),td=out.find(x=>x.startsWith('Twelve Data')),m=out.join('\n')+'\n\nPage: '+location.protocol+'//'+(location.host||'(local file)')+'\n'+(all?'Everything failed: the page is offline or sandboxed (preview or in-app browser). Open the GitHub Pages link in normal Chrome.':td.includes('FAILED')?'Only Twelve Data failed: your network blocks it. Use Private DNS one.one.one.one, WARP, or the proxy URL.':'Network looks fine.');
@@ -741,12 +741,21 @@ async function mtTd(sym,tf,force,abort){const k='mt:'+sym+'|'+tf,c=cache.get(k);
   cd.lv=lf?d[d.length-1]:null;cd.px=j.bid>0?j.bid:d[d.length-1].c;cd.stale=false;
   cd.src='MT5 · '+e.s+(ag>12e4?' · idle '+Math.round(ag/6e4)+'m':'');MT.err='';MT.badge();cache.set(k,{at:Date.now(),d:cd});return cd}
 (()=>{const _r=MT.res;MT.res=async function(s){const e=await _r.call(MT,s);MT.rm[String(s).toUpperCase()]=e?e.s:null;return e}})();
-const DS=()=>{const v=($('#dsrc')&&$('#dsrc').value)||'auto';return v==='auto'&&TDK()?'smart':v};
-async function td(sym,tf,force,abort){if(TFMS[tf]<6e4)return tkData(sym,tf);
+const DS=()=>{const v=($('#dsrc')&&$('#dsrc').value)||'auto';return v==='auto'&&(TDK()||TIK())?'smart':v};
+/* r15 rantai data: MT5 -> Twelve Data -> Tiingo (bila TD gagal/habis) -> Binance/Kraken/Deriv/Yahoo -> cache. Source=Tiingo first: Tiingo -> Twelve Data -> feed gratis.
+   Pesan galat dikumpulkan per panggilan (bukan global) supaya 5 simbol paralel tidak saling menimpa. */
+async function td(sym,tf,force,abort,o){if(TFMS[tf]<6e4)return tkData(sym,tf);
   if(MT.use(sym,tf)){try{return await mtTd(sym,tf,force,abort)}catch(e){if(e&&e.message==='superseded')throw e;MT.fail(e);if(MT.mode()==='mt5')throw e}}
-  KF.tdErr='';if(TDK()&&(DS()==='td'||(DS()==='smart'&&!BN.ok(sym)))){try{return await tdApi(sym,tf,force,abort,true)}catch(e){if(e&&e.message==='superseded')throw e;KF.tdErr='Twelve Data: '+(e&&e.message)}}
-  if(BN.ok(sym))return bnTd(sym,tf,force,abort);
-  try{return await kfTd(sym,tf,force,abort)}catch(e){if(e&&e.message==='superseded')throw e;if(KF.tdErr)throw new Error(KF.tdErr+' | free feed: '+(e&&e.message));if(!TDK()||DS()!=='auto')throw e;KF.err=e&&e.message}
+  let tdE='',tiE='',tiDone=false;
+  const tiTry=async()=>{tiDone=true;try{return await tiApi(sym,tf,force,abort)}catch(e){if(e&&e.message==='superseded')throw e;tiE='Tiingo: '+(e&&e.message);return null}};
+  if(DS()==='ti'&&TI.on(sym)){const r=await tiTry();if(r)return r}
+  if(TDK()&&(DS()==='td'||DS()==='ti'||(DS()==='smart'&&!BN.ok(sym)))){try{return await tdApi(sym,tf,force,abort,true)}catch(e){if(e&&e.message==='superseded')throw e;tdE='Twelve Data: '+(e&&e.message);if(!tiDone&&TI.on(sym)){const r=await tiTry();if(r)return r}}}
+  if(o&&o.nf){if(!tiDone&&TI.on(sym)){const r=await tiTry();if(r)return r}throw new Error([tdE,tiE,'free feed: '+(o.fm||'unavailable')].filter(Boolean).join(' | '))}
+  if(BN.ok(sym)){try{return await bnTd(sym,tf,force,abort)}catch(e){if(e&&e.message==='superseded')throw e;if(!tiDone&&TI.on(sym)){const r=await tiTry();if(r)return r}throw e}}
+  try{return await kfTd(sym,tf,force,abort)}catch(e){if(e&&e.message==='superseded')throw e;
+    if(!tiDone&&TI.on(sym)){const r=await tiTry();if(r)return r}
+    if(tdE||tiE)throw new Error([tdE,tiE].filter(Boolean).join(' | ')+' | free feed: '+(e&&e.message));
+    if(!TDK()||DS()!=='auto')throw e;KF.err=e&&e.message}
   return tdApi(sym,tf,force,abort,false)}
 async function tdApi(sym,tf,force,abort,strict){
   const k=sym+'|'+tf;let c=cache.get(k);if(!c){c=loadPers(k);if(c)cache.set(k,c)}
@@ -771,6 +780,98 @@ async function tdApi(sym,tf,force,abort,strict){
     cd.lv=lf?d[d.length-1]:null;cd.px=d[d.length-1].c;cd.stale=false;cd.src='Twelve Data';const at=Date.now();cache.set(k,{at,d:cd});savePers(k,at,cd);return cd;
   }
 }
+/* ===== TIINGO r15 · cadangan screener bila Twelve Data habis atau gagal =====
+   Paket gratis Tiingo: 50 request/jam, 1.000/hari, 500 simbol unik/bulan, 1 GB/bulan. Penjaga kuota di bawah menolak request SEBELUM dikirim
+   bila batas tercapai, jadi scan besar tidak membuat key terkena HTTP 429. Key disimpan di localStorage browser ini ('tikey').
+   Cakupan: FX (EUR/USD...), emas/perak (XAU/USD, XAG/USD), crypto (BTC/USD...), saham dan ETF AS via IEX. Indeks dan futures tidak ada.
+   TIINGO_DEFAULT_KEY: isi HANYA untuk file pribadi/lokal. Jangan diisi bila file ini dipublikasikan (GitHub Pages publik): siapa pun bisa membaca key dari source. */
+const TIINGO_DEFAULT_KEY='';
+const TIK=()=>(($('#tik')&&$('#tik').value)||'').trim();
+const TI={off:+store('tioff')||0,why:'',
+ FQ:{'1m':'1min','5m':'5min','15m':'15min','1h':'1hour','4h':'4hour','1d':'1day'},
+ base:()=>((($('#tip')&&$('#tip').value)||'').trim().replace(/\/+$/,''))||'https://api.tiingo.com',
+ lim(){const g=(k,d,mx)=>clamp(Math.round(+store(k))||d,1,mx);return{h:g('tih',50,5e4),d:g('tid',1000,1e6),m:g('tim',500,1e6)}},
+ etd:()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/New_York'}),
+ u(){let o={};try{o=JSON.parse(localStorage.getItem('tiu')||'{}')||{}}catch(e){}
+  const now=Date.now(),d=TI.etd();o.h=(o.h||[]).filter(t=>now-t<36e5);
+  if(o.d!==d){o.d=d;o.dn=0}if(o.m!==d.slice(0,7)){o.m=d.slice(0,7);o.sy=[]}o.sy=o.sy||[];o.dn=o.dn||0;return o},
+ save(o){try{localStorage.setItem('tiu',JSON.stringify(o))}catch(e){}TI.badge(o)},
+ badge(o){const b=$('#tiq');if(!b)return;b.hidden=!TIK();if(!TIK())return;o=o||TI.u();const L=TI.lim(),now=Date.now();
+  b.textContent='Tiingo ≈ '+o.h.length+'/'+L.h+' jam · '+o.dn+'/'+L.d+' hari · '+o.sy.length+'/'+L.m+' sim'+(TI.off>now?' · DITAHAN':'');
+  b.className='badge'+(o.h.length>=L.h||TI.off>now?' demo':'')},
+ gate(t){const o=TI.u(),L=TI.lim(),now=Date.now();
+  if(TI.off>now)throw new Error('ditahan '+Math.ceil((TI.off-now)/6e4)+' mnt ('+(TI.why||'HTTP 429')+')');
+  if(o.h.length>=L.h)throw new Error('kuota jam habis ('+o.h.length+'/'+L.h+'), kosong lagi ±'+Math.max(1,Math.ceil((o.h[0]+36e5-now)/6e4))+' mnt');
+  if(o.dn>=L.d)throw new Error('kuota harian habis ('+o.dn+'/'+L.d+'), reset 00:00 waktu New York');
+  if(!o.sy.includes(t)&&o.sy.length>=L.m)throw new Error('batas '+L.m+' simbol unik/bulan tercapai');
+  return o},
+ hit(o,t){o.h.push(Date.now());o.dn++;if(!o.sy.includes(t))o.sy.push(t);TI.save(o)},
+ /* simbol aplikasi -> jenis feed + ticker Tiingo */
+ map(sym){const U=String(sym||'').toUpperCase(),i=INFO(U),m=U.match(/^([A-Z0-9]{2,10})\/([A-Z]{3,4})$/);
+  if(i.cls==='fx'||i.cls==='metal'){if(!m||m[1].length!==3)throw new Error('simbol '+sym+' tidak didukung');return{k:'fx',t:(m[1]+m[2]).toLowerCase()}}
+  if(i.cls==='crypto'){if(!m)throw new Error('simbol '+sym+' tidak didukung');return{k:'crypto',t:(m[1]+m[2]).toLowerCase()}}
+  if(/^[A-Z][A-Z0-9.\-]{0,9}$/.test(U)&&!/^(SPX|NDX|DJI|VIX|US30|US100|US500|NAS100|SPX500|DE40|UK100|JP225|HK50)$/.test(U))return{k:'iex',t:U.toLowerCase().replace(/\./g,'-')};
+  throw new Error('simbol '+sym+' tidak didukung (indeks/futures tidak ada di Tiingo)')},
+ on(sym){if(!TIK())return false;const m=DS();if(m!=='smart'&&m!=='td'&&m!=='ti')return false;try{TI.map(sym)}catch(e){return false}return true},
+ agg(d,ms,off){const o=new Map();for(const x of d){const b=Math.floor((x.t-off)/ms)*ms+off,a=o.get(b);if(!a)o.set(b,{t:b,o:x.o,h:x.h,l:x.l,c:x.c,v:x.v||0});else{a.h=Math.max(a.h,x.h);a.l=Math.min(a.l,x.l);a.c=x.c;a.v+=x.v||0}}return[...o.values()].sort((p,q)=>p.t-q.t)},
+ async get(path,q,t){
+  const o=TI.gate(t);TI.hit(o,t);
+  const u=new URL(TI.base()+path);Object.keys(q).forEach(k=>u.searchParams.set(k,q[k]));u.searchParams.set('token',TIK());
+  let r,txt;
+  try{r=await _T(u.toString(),15000);txt=await r.text()}catch(e){throw new Error(e&&e.name==='AbortError'?'timeout 15 dtk':'tidak terjangkau: jaringan, ISP atau CORS memblokir api.tiingo.com (isi Proxy Tiingo atau pakai Private DNS 1.1.1.1)')}
+  if(!r.ok){let m=txt;try{const j=JSON.parse(txt);m=j.detail||j.message||j.error||txt}catch(e){}m=String(m).replace(/\s+/g,' ').slice(0,140);
+   if(r.status===429){TI.off=Date.now()+(/month|bandwidth/i.test(m)?216e5:/day|daily/i.test(m)?36e5:6e5);TI.why=m.slice(0,50);store('tioff',String(TI.off));TI.badge();throw new Error('HTTP 429: '+m)}
+   if(r.status===401||r.status===403)throw new Error('key ditolak (HTTP '+r.status+'): cek di tiingo.com/account/api/token');
+   if(r.status===404)throw new Error(t+' tidak ada di feed Tiingo ini');
+   throw new Error('HTTP '+r.status+': '+m)}
+  try{return JSON.parse(txt)}catch(e){throw new Error('balasan bukan JSON: '+String(txt).slice(0,80))}},
+ /* ambil ±500 candle (mingguan: dari harian), urut naik, t = waktu buka candle seperti Twelve Data */
+ async rows(m,tf){
+  const wk=tf==='1w',f=wk?'1d':tf,fq=TI.FQ[f];if(!fq)throw new Error('TF '+tf+' tidak tersedia');
+  const need=wk?170:520,bpd=m.k==='iex'?({'1m':390,'5m':78,'15m':26,'1h':7,'4h':2,'1d':1})[f]:864e5/TFMS[f],
+   days=Math.ceil(need/(bpd*(m.k==='crypto'?.98:.68)))+(m.k==='crypto'?1:3),st=new Date(Date.now()-days*864e5).toISOString().slice(0,10);
+  const pick=j=>(Array.isArray(j)?j:[]).map(x=>({t:Date.parse(x.date),o:+x.open,h:+x.high,l:+x.low,c:+x.close,v:+x.volume||0})).filter(x=>x.t>0&&x.o>0&&x.h>0&&x.l>0&&x.c>0);
+  const get=async q=>{
+   if(m.k==='fx')return pick(await TI.get('/tiingo/fx/'+m.t+'/prices',{startDate:st,resampleFreq:q},m.t));
+   if(m.k==='crypto'){const j=await TI.get('/tiingo/crypto/prices',{tickers:m.t,startDate:st,resampleFreq:q},m.t);return pick(j&&j[0]&&j[0].priceData)}
+   if(f==='1d')return pick(await TI.get('/tiingo/daily/'+m.t+'/prices',{startDate:st},m.t));
+   return pick(await TI.get('/iex/'+m.t+'/prices',{startDate:st,resampleFreq:q},m.t))};
+  let d;
+  try{d=await get(fq)}catch(e){
+   if(f==='4h'&&m.k!=='iex'&&/HTTP 400/.test(e.message))d=TI.agg(await get('1hour'),144e5,0);else throw e}
+  if(wk)d=TI.agg(d,6048e5,3456e5);
+  d.sort((a,b)=>a.t-b.t);d=d.filter((x,i)=>!i||x.t!==d[i-1].t);
+  return d.slice(wk?-260:-500)}};
+async function tiApi(sym,tf,force,abort){
+  const k=sym+'|'+tf;let c=cache.get(k);if(!c){c=loadPers(k);if(c)cache.set(k,c)}
+  if(c&&!force&&fresh(sym,tf,c))return c.d;
+  if(!TIK())throw new Error('key belum diisi');
+  const m=TI.map(sym);
+  if(abort&&abort())throw new Error('superseded');
+  const d=await TI.rows(m,tf);
+  if(abort&&abort())throw new Error('superseded');
+  if(d.length<60)throw new Error('data terlalu sedikit ('+d.length+' candle)');
+  const lf=mkt(sym).open&&d[d.length-1].t+TFMS[tf]>Date.now(),cd=lf?d.slice(0,-1):d;
+  cd.lv=lf?d[d.length-1]:null;cd.px=d[d.length-1].c;cd.stale=false;cd.src='Tiingo · '+({fx:'FX',crypto:'Crypto',iex:'IEX'})[m.k];
+  const at=Date.now();cache.set(k,{at,d:cd});savePers(k,at,cd);return cd}
+(()=>{const el=$('#tik');if(!el)return;el.value=store('tikey')||TIINGO_DEFAULT_KEY||'';
+ const tp=$('#tip');if(tp){tp.value=store('tip')||'';tp.addEventListener('input',()=>store('tip',tp.value.trim()))}
+ const fp=()=>{const k=TIK();let h=0;for(const ch of k)h=(h*31+ch.charCodeAt(0))|0;return k?String(h):''};
+ const reset=quiet=>{const f=fp();if(f&&store('tifp')!==f){store('tifp',f);try{localStorage.removeItem('tiu');localStorage.removeItem('tioff')}catch(e){}TI.off=0;if(!quiet)log('Key Tiingo baru terdeteksi: penghitung kuota direset')}TI.badge()};
+ reset(true);
+ el.addEventListener('input',()=>{store('tikey',TIK());TI.badge()});
+ el.addEventListener('change',()=>{store('tikey',TIK());reset();S.lastKey=null;load()});
+ const q=$('#tiq');if(q){q.style.cursor='pointer';q.title='Klik untuk ubah batas: per jam, per hari, simbol per bulan (gratis: 50, 1000, 500). Penghitung lokal: jam bergulir, harian reset 00:00 waktu New York, bulanan.';
+  q.onclick=()=>{const L=TI.lim(),v=prompt('Batas Tiingo: per jam, per hari, simbol/bulan (paket gratis = 50,1000,500)',L.h+','+L.d+','+L.m);if(!v)return;const a=v.split(/[ ,;]+/).map(Number);if(a.length>=3&&a.every(x=>x>0)){store('tih',String(a[0]));store('tid',String(a[1]));store('tim',String(a[2]));TI.badge()}}}
+ const tb=$('#testTik');if(tb)tb.addEventListener('click',async()=>{
+  if(!TIK()){setSrc('Isi key Tiingo dulu (tiingo.com/account/api/token)','demo');return}
+  reset();TI.off=0;store('tioff','0');setSrc('Menguji Tiingo…','demo');
+  const P=[['EUR/USD','1h'],['XAU/USD','1h'],['BTC/USD','1h'],['AAPL','1h']],out=[];let hard='';
+  for(const[s,tf]of P){try{const d=await TI.rows(TI.map(s),tf);out.push(s+': OK · '+d.length+' candle')}catch(e){const m=String(e&&e.message||e);out.push(s+': GAGAL · '+m);if(/key ditolak|tidak terjangkau|429/.test(m)){hard=m;break}}}
+  const n=out.filter(x=>x.includes(': OK')).length;
+  setSrc(n?'Tiingo OK · '+n+' dari '+P.length+' kelas data':'Tiingo gagal',n?'live':'demo');
+  const msg=out.join('\n')+(hard?'\n\n'+hard:'')+'\n\n'+($('#tiq').textContent||'');log(msg.replace(/\n+/g,' | '));try{alert(msg)}catch(e){}});
+ setInterval(()=>TI.badge(),3e4)})();
 /* ===== FAST SCAN r13 · paralel + free-feed-first (Twelve Data hanya cadangan saat Source=Smart) =====
    Penyebab lambat: scan berjalan 1 simbol per satu, HTF di putaran kedua, dan mode Smart+key mengirim FX/saham ke Twelve Data (8 req/menit) lebih dulu. */
 const SC_CONC=5;
@@ -781,8 +882,9 @@ async function scTd(sym,tf){
   if(DS()!=='smart'||(fe&&!fe.checked))return td(sym,tf);
   if(MT.use(sym,tf)){try{return await mtTd(sym,tf)}catch(e){if(e&&e.message==='superseded')throw e;MT.fail(e)}}
   if(BN.ok(sym))return td(sym,tf);
-  try{return await kfTd(sym,tf)}catch(e){}
-  return td(sym,tf)}
+  let fm='';try{return await kfTd(sym,tf)}catch(e){fm=String(e&&e.message||'')}
+  /* feed gratis gagal: Twelve Data lalu Tiingo; flag nf = jangan ulangi feed gratis yang baru saja gagal */
+  return(TDK()||TI.on(sym))?td(sym,tf,false,undefined,{nf:1,fm}):td(sym,tf)}
 (()=>{const e=$('#scFast');if(!e)return;e.checked=store('scFast')!=='0';e.addEventListener('change',()=>store('scFast',e.checked?'1':'0'))})();
 function demo(tf){
   let p=100,seed=42,arr=[],drift=.002;
@@ -2194,7 +2296,7 @@ $('#adTest').addEventListener('click',()=>{AD.ctx=AD.ctx||new(window.AudioContex
 const TABMAP=[['Alert Desk','chart sig'],['SMC Screener','scr'],['Trade Signal','chart sig'],['SMC Verification','sig'],['Position Size','sig'],['Signal Journey','jr'],['Candle movement','sig'],['CRT','sig'],['Seconds Desk','desk'],['Swing Desk','desk'],['Metals Desk','desk'],['Multi-TF','desk'],['Micro Account','sig']];
 document.querySelectorAll('main .card').forEach(c=>{const h=c.querySelector('h3'),t=h?h.textContent.trim():'',m=TABMAP.find(x=>t.startsWith(x[0]));c.dataset.tab=m?m[1]:'more'});
 box.dataset.tab='chart';
-['#key','#testKey','#netChk','#tdp','#bt','#swl','#sniper','#vonly','#auto','#alerts','#csv'].forEach(q=>{const e=$(q);if(!e)return;(e.closest('label')||e).classList.add('adv')});
+['#key','#testKey','#tik','#testTik','#tip','#netChk','#tdp','#bt','#swl','#sniper','#vonly','#auto','#alerts','#csv'].forEach(q=>{const e=$(q);if(!e)return;(e.closest('label')||e).classList.add('adv')});
 function setTab(t){
   document.body.dataset.tab=t;store('tab',t);
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
