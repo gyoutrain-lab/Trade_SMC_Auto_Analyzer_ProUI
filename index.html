@@ -376,7 +376,7 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 </head>
 <body>
 <header>
-  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r18 · Pro UI · Tiingo</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
+  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r20 · Pro UI · Tiingo</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
   <input id="key" type="password" placeholder="Optional: Twelve Data key (backup only; every symbol runs keyless)" title="Stored only in this browser"><button id="testKey">Test key</button><input id="tik" type="password" autocomplete="off" placeholder="Optional: Tiingo key (cadangan screener jika Twelve Data habis)" title="Tersimpan hanya di browser ini. Daftar gratis: tiingo.com, lalu Account, API, Token (tiingo.com/account/api/token)"><button id="testTik" title="Uji key Tiingo dan cakupan data: FX, emas, crypto, saham (memakai sekitar 4 request dari jatah 50 per jam)">Test Tiingo</button><button id="netChk">Network check</button><select id="dsrc" class="adv" title="Where candles come from"><option value="auto">Source: Smart (MT5 Bridge if set, Twelve Data for FX/stocks if key, Tiingo when Twelve Data runs out, Binance for gold/crypto)</option><option value="td">Source: Twelve Data first (uses credits)</option><option value="ti">Source: Tiingo first (gratis, 50 request/jam)</option><option value="mt5">Source: MT5 Bridge only (EA lokal, tanpa fallback)</option><option value="free">Source: free feeds only</option></select><input id="kfp" class="adv" type="text" placeholder="Optional: feed Worker URL (Kraken/Yahoo relay)" title="Your own Cloudflare Worker, see feed-proxy.js" style="width:210px"><input id="tdp" type="text" placeholder="Optional: proxy URL (if Twelve Data is blocked)" title="Your own Cloudflare Worker URL; leave empty normally" style="width:190px"><input id="tip" type="text" placeholder="Optional: proxy URL (if Tiingo is blocked)" title="Hanya jika browser memblokir api.tiingo.com (CORS/ISP). Worker Anda harus meneruskan path dan query ke https://api.tiingo.com. Kosongkan normalnya." style="width:190px">
   <input id="sym" type="text" value="XAU/USD" list="symlist" title="Twelve Data symbol">
   <datalist id="symlist"><option>XAU/USD<option>XAG/USD<option>EUR/USD<option>GBP/USD<option>USD/JPY<option>AUD/USD<option>SPY<option>QQQ<option>GLD<option>AAPL<option>NVDA<option>BTC/USD<option>ETH/USD<option>GBP/JPY<option>EUR/JPY<option>USD/CAD<option>IWM<option>MSFT<option>TSLA</datalist>
@@ -792,8 +792,8 @@ async function tdApi(sym,tf,force,abort,strict){
    bila batas tercapai, jadi scan besar tidak membuat key terkena HTTP 429. Key disimpan di localStorage browser ini ('tikey').
    Cakupan: FX (EUR/USD...), emas/perak (XAU/USD, XAG/USD), crypto (BTC/USD...), saham dan ETF AS via IEX. Indeks dan futures tidak ada.
    TIINGO_DEFAULT_KEY: isi HANYA untuk file pribadi/lokal. Jangan diisi bila file ini dipublikasikan (GitHub Pages publik): siapa pun bisa membaca key dari source. */
-const TIINGO_DEFAULT_PROXY='';
-const TIINGO_DEFAULT_KEY='cc6b9c34523410292f8f865fb35d9375bb0148c2';
+const TIINGO_DEFAULT_PROXY='https://smc-proxy.gyoutrading.workers.dev';
+const TIINGO_DEFAULT_KEY='';
 const TIK=()=>(($('#tik')&&$('#tik').value)||'').trim();
 const TI={off:+store('tioff')||0,why:'',
  FQ:{'1m':'1min','5m':'5min','15m':'15min','1h':'1hour','4h':'4hour','1d':'1day'},
@@ -2068,7 +2068,7 @@ $('#bt').addEventListener('click',backtest);
 /* ===== EVENTS ===== */
 function keyFp(){const k=TDK();let h=0;for(const ch of k)h=(h*31+ch.charCodeAt(0))|0;return k?String(h):''}
 function keyReset(){const f=keyFp();if(f&&store('tdkfp')!==f){store('tdkfp',f);try{localStorage.removeItem('tdout');localStorage.removeItem('tdcr')}catch(e){}cache.clear();KF.err='';KF.tdErr='';useCr(0);log('New Twelve Data key detected: credit counters reset')}}
-$('#key').value=store('tdkey')||'';keyReset();$('#dsrc').value=store('dsrc')||'auto';$('#kfp').value=store('kfp')||'';$('#kfp').addEventListener('change',()=>{store('kfp',$('#kfp').value.trim());KF.dead={};KF.good=null;cache.clear();S.lastKey=null;load(true)});$('#dsrc').addEventListener('change',()=>{store('dsrc',$('#dsrc').value);cache.clear();S.lastKey=null;if(S.scan)S.scan=[];load(true)});
+$('#key').value=store('tdkey')||'';keyReset();$('#dsrc').value=store('dsrc')||'auto';$('#kfp').value=store('kfp')||TIINGO_DEFAULT_PROXY||'';$('#kfp').addEventListener('change',()=>{store('kfp',$('#kfp').value.trim());KF.dead={};KF.good=null;cache.clear();S.lastKey=null;load(true)});$('#dsrc').addEventListener('change',()=>{store('dsrc',$('#dsrc').value);cache.clear();S.lastKey=null;if(S.scan)S.scan=[];load(true)});
 (()=>{const k=new URLSearchParams(location.search).get('k');
  if(k&&/^https?:$/.test(location.protocol)){store('mtu',location.origin);store('mtk',k);try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}}
  $('#mtu').value=store('mtu')||'';$('#mtk').value=store('mtk')||'';$('#mtm').value=store('mtm')||'';
