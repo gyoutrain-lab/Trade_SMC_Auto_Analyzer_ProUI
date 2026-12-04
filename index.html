@@ -785,7 +785,7 @@ async function tdApi(sym,tf,force,abort,strict){
    bila batas tercapai, jadi scan besar tidak membuat key terkena HTTP 429. Key disimpan di localStorage browser ini ('tikey').
    Cakupan: FX (EUR/USD...), emas/perak (XAU/USD, XAG/USD), crypto (BTC/USD...), saham dan ETF AS via IEX. Indeks dan futures tidak ada.
    TIINGO_DEFAULT_KEY: isi HANYA untuk file pribadi/lokal. Jangan diisi bila file ini dipublikasikan (GitHub Pages publik): siapa pun bisa membaca key dari source. */
-const TIINGO_DEFAULT_KEY='';
+const TIINGO_DEFAULT_KEY='cc6b9c34523410292f8f865fb35d9375bb0148c2';
 const TIK=()=>(($('#tik')&&$('#tik').value)||'').trim();
 const TI={off:+store('tioff')||0,why:'',
  FQ:{'1m':'1min','5m':'5min','15m':'15min','1h':'1hour','4h':'4hour','1d':'1day'},
