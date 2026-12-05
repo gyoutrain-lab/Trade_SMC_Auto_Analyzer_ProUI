@@ -376,7 +376,7 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 </head>
 <body>
 <header>
-  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r20 · Pro UI · Tiingo</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
+  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r23 · Pro UI · Tiingo</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
   <input id="key" type="password" placeholder="Optional: Twelve Data key (backup only; every symbol runs keyless)" title="Stored only in this browser"><button id="testKey">Test key</button><input id="tik" type="password" autocomplete="off" placeholder="Optional: Tiingo key (cadangan screener jika Twelve Data habis)" title="Tersimpan hanya di browser ini. Daftar gratis: tiingo.com, lalu Account, API, Token (tiingo.com/account/api/token)"><button id="testTik" title="Uji key Tiingo dan cakupan data: FX, emas, crypto, saham (memakai sekitar 4 request dari jatah 50 per jam)">Test Tiingo</button><button id="netChk">Network check</button><select id="dsrc" class="adv" title="Where candles come from"><option value="auto">Source: Smart (MT5 Bridge if set, Twelve Data for FX/stocks if key, Tiingo when Twelve Data runs out, Binance for gold/crypto)</option><option value="td">Source: Twelve Data first (uses credits)</option><option value="ti">Source: Tiingo first (gratis, 50 request/jam)</option><option value="mt5">Source: MT5 Bridge only (EA lokal, tanpa fallback)</option><option value="free">Source: free feeds only</option></select><input id="kfp" class="adv" type="text" placeholder="Optional: feed Worker URL (Kraken/Yahoo relay)" title="Your own Cloudflare Worker, see feed-proxy.js" style="width:210px"><input id="tdp" type="text" placeholder="Optional: proxy URL (if Twelve Data is blocked)" title="Your own Cloudflare Worker URL; leave empty normally" style="width:190px"><input id="tip" type="text" placeholder="Optional: proxy URL (if Tiingo is blocked)" title="Hanya jika browser memblokir api.tiingo.com (CORS/ISP). Worker Anda harus meneruskan path dan query ke https://api.tiingo.com. Kosongkan normalnya." style="width:190px">
   <input id="sym" type="text" value="XAU/USD" list="symlist" title="Twelve Data symbol">
   <datalist id="symlist"><option>XAU/USD<option>XAG/USD<option>EUR/USD<option>GBP/USD<option>USD/JPY<option>AUD/USD<option>SPY<option>QQQ<option>GLD<option>AAPL<option>NVDA<option>BTC/USD<option>ETH/USD<option>GBP/JPY<option>EUR/JPY<option>USD/CAD<option>IWM<option>MSFT<option>TSLA</datalist>
@@ -573,7 +573,11 @@ const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localSto
 const KEY=()=>$('#key').value.trim()||'FREE',TDK=()=>{const k=$('#key').value.trim();return k&&k!=='FREE'?k:''};
 const BN={map:{'XAU/USD':'XAUUSDT','XAG/USD':'XAGUSDT','XPT/USD':'XPTUSDT','BTC/USD':'BTCUSDT','ETH/USD':'ETHUSDT'},iv:{'1m':'1','5m':'5','15m':'15','1h':'60','4h':'240','1d':'D'},ok:s=>BN.set.has((s||'').toUpperCase()),m:s=>BN.map[s]||s.replace('/USD','USDT')};BN.set=new Set(Object.keys(BN.map));
 BN.dead={};BN.good={};
-const _T=(u,ms=6000)=>{const c=new AbortController();setTimeout(()=>c.abort(),ms);return fetch(u,{signal:c.signal})},_J=async u=>{const r=await _T(u);if(!r.ok)throw 0;return r.json()};
+const _T=(u,ms=6000)=>{const c=new AbortController();setTimeout(()=>c.abort(),ms);return fetch(u,{signal:c.signal})},WH=new Set(['fapi.binance.com','data-api.binance.vision','api.bybit.com','www.okx.com','api.gateio.ws','api.bitget.com','api.kraken.com','query1.finance.yahoo.com','query2.finance.yahoo.com','api.tiingo.com']),WP={},
+_J=async u=>{let h='';try{h=new URL(u).hostname}catch(e){}
+ const wd=WP._wd&&Date.now()-WP._wd<18e4,via=!!FPU()&&WH.has(h)&&!wd,net=e=>e&&(e.name==='AbortError'||e instanceof TypeError),go=async x=>{const r=await _T(x);if(!r.ok)throw 0;return r.json()};
+ if(via&&WP[h]&&Date.now()-WP[h]<6e5){try{return await go(FP(u))}catch(e){delete WP[h];if(net(e))WP._wd=Date.now();throw e}}
+ try{return await go(u)}catch(e){if(!via||!net(e))throw e;try{const j=await go(FP(u));WP[h]=Date.now();return j}catch(e2){if(net(e2))WP._wd=Date.now();throw e}}};
 const GR={'1m':'1m','5m':'5m','15m':'15m','1h':'1H','4h':'4H','1d':'1D'},KR={'1m':1,'5m':5,'15m':15,'1h':60,'4h':240,'1d':1440};
 const mk=x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]}),asc=a=>a.sort((p,q)=>p.t-q.t);
 const SRC={
@@ -586,15 +590,19 @@ const SRC={
  kraken:async(b,tf)=>{if(b!=='XAU')throw 0;const j=await _J(`https://api.kraken.com/0/public/OHLC?pair=PAXGUSD&interval=${KR[tf]}`),k=Object.keys(j.result).find(x=>x!=='last');return j.result[k].map(x=>({t:x[0]*1e3,o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[6]}))},
  relay:async(b,tf)=>(await _J('https://api.allorigins.win/raw?url='+encodeURIComponent(`https://fapi.binance.com/fapi/v1/klines?symbol=${b}USDT&interval=${tf}&limit=500`))).map(mk)};
 async function bnRaw(sym,tf){
-  const base=BN.m(sym).replace(/USDT$/,''),al=base==='XAU'?['XAU','XAUT']:[base],order=[BN.good[sym],'binance','bitget','okx','gate','bybit','paxg','kraken','relay'].filter((x,i,a)=>x&&a.indexOf(x)===i),errs=[];
-  for(const n of order){if(BN.dead[n]&&Date.now()-BN.dead[n]<18e4){errs.push(n+'(net)');continue}
-    for(const b of al){try{const d=await SRC[n](b,tf);if(d&&d.length>60&&d[d.length-1].c>0){BN.good[sym]=n;BN.src=n;return d}}catch(e){if(e&&(e.name==='AbortError'||e instanceof TypeError)){BN.dead[n]=Date.now();errs.push(n+'(net)');break}else errs.push(n+'(no '+b+')')}}}
+  const base=BN.m(sym).replace(/USDT$/,''),al=base==='XAU'?['XAU','XAUT']:[base],order=[BN.good[sym],'binance','bitget','okx','gate','bybit','paxg','kraken','relay'].filter((x,i,a)=>x&&a.indexOf(x)===i),errs=[];let won=false;
+  const one=async n=>{if(BN.dead[n]&&Date.now()-BN.dead[n]<18e4){errs.push(n+'(net)');throw 0}
+    for(const b of al){try{const d=await SRC[n](b,tf);if(d&&d.length>60&&d[d.length-1].c>0){if(!won){won=true;BN.good[sym]=n;BN.src=n}return d}}catch(e){if(e&&(e.name==='AbortError'||e instanceof TypeError)){BN.dead[n]=Date.now();errs.push(n+'(net)');throw 0}errs.push(n+'(no '+b+')')}}
+    throw 0};
+  /* sumber andalan terakhir dicoba sendiri dulu; bila gagal atau belum ada, semua sumber lain dicoba bersamaan (tercepat menang) */
+  const first=BN.good[sym]?[BN.good[sym]]:[],rest=order.filter(x=>!first.includes(x));
+  for(const grp of[first,rest]){if(!grp.length)continue;try{return await Promise.any(grp.map(one))}catch(e){}}
   throw new Error('No free feed reachable: '+errs.join(' ')+'. Use Chrome (not an in-app browser) and set Private DNS to one.one.one.one or turn on Cloudflare WARP, then reload.')}
 async function bnTd(sym,tf,force,abort){const k=sym+'|'+tf,c=cache.get(k);
   if(c&&!force&&Date.now()-c.at<2e4)return c.d;
   const d=await bnRaw(sym,tf);if(abort&&abort())throw new Error('superseded');
   const lf=d[d.length-1].t+TFMS[tf]>Date.now(),cd=lf?d.slice(0,-1):d;
-  cd.lv=lf?d[d.length-1]:null;cd.px=d[d.length-1].c;cd.stale=false;cd.src='Binance/Bybit feed';cache.set(k,{at:Date.now(),d:cd});return cd}
+  cd.lv=lf?d[d.length-1]:null;cd.px=d[d.length-1].c;cd.stale=false;cd.src=({binance:'Binance',bitget:'Bitget',okx:'OKX',gate:'Gate.io',bybit:'Bybit',paxg:'PAXG (Binance spot)',kraken:'Kraken PAXG',relay:'relay'})[BN.src]||'Binance/Bybit feed';cache.set(k,{at:Date.now(),d:cd});return cd}
 async function bnPx(sym){
   if(!BN.dead.binance&&BN.m(sym)){try{const j=await _J('https://fapi.binance.com/fapi/v1/ticker/price?symbol='+BN.m(sym));if(+j.price>0)return+j.price}catch(e){}}
   const d=await bnTd(sym,'5m');return d.lv?d.lv.c:d.px}
@@ -696,9 +704,13 @@ async function feedTest(){
   await run('Kraken direct',kr,kf);await run('Yahoo direct',yh,yf);
   if(FPU()){await run('Kraken via your Worker',FP(kr),kf);await run('Yahoo via your Worker',FP(yh),yf)}
   await run('Binance XAU (gold feed)','https://fapi.binance.com/fapi/v1/klines?symbol=XAUUSDT&interval=1h&limit=5',j=>Array.isArray(j)?'OK · '+j.length+' candles':'FAILED');
+  const bb='https://api.bybit.com/v5/market/kline?category=linear&symbol=XAUUSDT&interval=60&limit=5',bf=j=>j.result&&j.result.list&&j.result.list.length?'OK · '+j.result.list.length+' candles':'FAILED · '+String(j.retMsg||'no data').slice(0,60);
+  await run('Bybit XAU direct',bb,bf);
+  if(FPU()){await run('Binance XAU via your Worker',FP('https://fapi.binance.com/fapi/v1/klines?symbol=XAUUSDT&interval=1h&limit=5'),j=>Array.isArray(j)?'OK · '+j.length+' candles':'FAILED · '+String(j.msg||'no data').slice(0,60));await run('Bybit XAU via your Worker',FP(bb),bf)}
+  if(TIK()&&FPU())await run('Tiingo via your Worker',FP('https://api.tiingo.com/api/test/?token='+encodeURIComponent(TIK())),j=>/not correct|invalid|did not set/i.test(String(j.message||''))?'FAILED · '+String(j.message).slice(0,70):'OK · key diterima');
   if(key)await run('Twelve Data usage (free call)',TDB()+'/api_usage?apikey='+encodeURIComponent(key),j=>j.current_usage!=null?'OK · used '+j.current_usage+' of '+j.plan_limit+' (plan '+(j.plan_category||'?')+')'+(j.daily_usage!=null?' · today '+j.daily_usage+'/'+j.plan_daily_limit:''):'FAILED · '+String(j.message||JSON.stringify(j)).slice(0,90));
   const ok=n=>out.some(x=>x.startsWith(n+': OK')),v=ok('Kraken direct')||ok('Kraken via your Worker')?'FX should now work: Kraken is reachable.':ok('Yahoo direct')||ok('Yahoo via your Worker')?'Kraken failed but Yahoo works: FX and stocks run via Yahoo.':FPU()?'Direct AND Worker failed. Check the Worker URL and that it is deployed.':'Kraken and Yahoo are both blocked from this browser. Deploy worker/feed-proxy.js and paste its URL in Feed Worker URL, or use Twelve Data.';
-  const m=out.join('\n')+'\n\n'+v+'\nPage: '+location.protocol+'//'+(location.host||'(local file)');setSrc('Feed test done','');log(m.replace(/\n+/g,' | '));try{alert(m)}catch(e){}}
+  const gd=ok('Binance XAU (gold feed)')||ok('Bybit XAU direct')||ok('Binance XAU via your Worker')||ok('Bybit XAU via your Worker');const m=out.join('\n')+'\n\n'+v+'\nEmas/crypto: '+(gd?'feed tersedia.':'tidak ada feed emas yang terjangkau (Tiingo/Twelve Data tetap jadi cadangan).')+'\nPage: '+location.protocol+'//'+(location.host||'(local file)');setSrc('Feed test done','');log(m.replace(/\n+/g,' | '));try{alert(m)}catch(e){}}
 $('#netChk').addEventListener('click',feedTest);
 /* ===== MT5 BRIDGE (lokal, data harga saja): candle + tick dari EA SMC_Bridge.mq5 lewat mt5-bridge.js ===== */
 const MT={err:'',list:null,at:0,ws:null,wu:'',px:{},sub:null,hooks:[],rm:{},rc:0,tm:null,off:0,
@@ -744,22 +756,31 @@ async function mtTd(sym,tf,force,abort){const k='mt:'+sym+'|'+tf,c=cache.get(k);
 const DS=()=>{const v=($('#dsrc')&&$('#dsrc').value)||'auto';return v==='auto'&&(TDK()||TIK())?'smart':v};
 /* r15 rantai data: MT5 -> Twelve Data -> Tiingo (bila TD gagal/habis) -> Binance/Kraken/Deriv/Yahoo -> cache. Source=Tiingo first: Tiingo -> Twelve Data -> feed gratis.
    Pesan galat dikumpulkan per panggilan (bukan global) supaya 5 simbol paralel tidak saling menimpa. */
-/* r16 pembungkus: bila SEMUA sumber gagal, pakai candle cache <24 jam (ditandai stale) daripada baris error; mode MT5-only tetap strict */
+/* r21 pembungkus: bila SEMUA sumber gagal, pakai candle cache <24 jam (ditandai stale) daripada baris error; mode MT5-only tetap strict */
 async function td(sym,tf,force,abort,o){
   try{return await tdChain(sym,tf,force,abort,o)}catch(e){
    if(e&&e.message==='superseded')throw e;if(MT.mode&&MT.mode()==='mt5')throw e;
    const k=sym+'|'+tf;let c=cache.get(k);if(!c){try{c=loadPers(k)}catch(x){}}
    if(c&&c.d&&c.d.length>=60&&Date.now()-c.at<864e5){const d=c.d;d.stale=true;d.src=String(d.src||'cache').replace(/ \(stale\)$/,'')+' (stale)';return d}
    throw e}}
+/* Rantai (Source=Smart). FX/saham: MT5 > Twelve Data > Tiingo > feed gratis (Deriv/Kraken/Yahoo, otomatis lewat Worker bila diblokir) > cache.
+   Emas/perak/crypto: MT5 > Binance/Bitget/OKX/Gate/Bybit/PAXG/Kraken (langsung, lalu via Worker) > Tiingo > Deriv/Yahoo > Twelve Data > cache. Setiap tahap gagal -> pindah ke berikutnya sendiri. */
 async function tdChain(sym,tf,force,abort,o){if(TFMS[tf]<6e4)return tkData(sym,tf);
   if(MT.use(sym,tf)){try{return await mtTd(sym,tf,force,abort)}catch(e){if(e&&e.message==='superseded')throw e;MT.fail(e);if(MT.mode()==='mt5')throw e}}
-  let tdE='',tiE='',tiDone=false;
-  const tiTry=async()=>{tiDone=true;try{return await tiApi(sym,tf,force,abort)}catch(e){if(e&&e.message==='superseded')throw e;tiE='Tiingo: '+(e&&e.message);return null}};
+  let tdE='',tiE='',tiDone=false,tdTried=false;
+  const sup=e=>e&&e.message==='superseded';
+  const tiTry=async()=>{tiDone=true;try{return await tiApi(sym,tf,force,abort)}catch(e){if(sup(e))throw e;tiE='Tiingo: '+(e&&e.message);return null}};
+  const tdTry=async()=>{tdTried=true;try{return await tdApi(sym,tf,force,abort,true)}catch(e){if(sup(e))throw e;tdE='Twelve Data: '+(e&&e.message);return null}};
   if(DS()==='ti'&&TI.on(sym)){const r=await tiTry();if(r)return r}
-  if(TDK()&&(DS()==='td'||DS()==='ti'||(DS()==='smart'&&!BN.ok(sym)))){try{return await tdApi(sym,tf,force,abort,true)}catch(e){if(e&&e.message==='superseded')throw e;tdE='Twelve Data: '+(e&&e.message);if(!tiDone&&TI.on(sym)){const r=await tiTry();if(r)return r}}}
+  if(TDK()&&(DS()==='td'||DS()==='ti'||(DS()==='smart'&&!BN.ok(sym)))){const r=await tdTry();if(r)return r;if(!tiDone&&TI.on(sym)){const r2=await tiTry();if(r2)return r2}}
   if(o&&o.nf){if(!tiDone&&TI.on(sym)){const r=await tiTry();if(r)return r}throw new Error([tdE,tiE,'free feed: '+(o.fm||'unavailable')].filter(Boolean).join(' | '))}
-  if(BN.ok(sym)){try{return await bnTd(sym,tf,force,abort)}catch(e){if(e&&e.message==='superseded')throw e;if(!tiDone&&TI.on(sym)){const r=await tiTry();if(r)return r}throw e}}
-  try{return await kfTd(sym,tf,force,abort)}catch(e){if(e&&e.message==='superseded')throw e;
+  if(BN.ok(sym)){let be='';
+    try{return await bnTd(sym,tf,force,abort)}catch(e){if(sup(e))throw e;be=String(e&&e.message||e)}
+    if(!tiDone&&TI.on(sym)){const r=await tiTry();if(r)return r}
+    try{return await kfTd(sym,tf,force,abort)}catch(e){if(sup(e))throw e;be+=' | '+String(e&&e.message||e)}
+    if(TDK()&&!tdTried&&DS()!=='free'){const r=await tdTry();if(r)return r}
+    throw new Error([be,tiE,tdE].filter(Boolean).join(' | '))}
+  try{return await kfTd(sym,tf,force,abort)}catch(e){if(sup(e))throw e;
     if(!tiDone&&TI.on(sym)){const r=await tiTry();if(r)return r}
     if(tdE||tiE)throw new Error([tdE,tiE].filter(Boolean).join(' | ')+' | free feed: '+(e&&e.message));
     if(!TDK()||DS()!=='auto')throw e;KF.err=e&&e.message}
@@ -1150,7 +1171,8 @@ function trackPlan(J,c){
 function renderJourney(){
   const el=$('#jrOut');if(!el)return;
   if(!S.jr){el.innerHTML=`<div class="hint">${S.jrBusy?'Replaying the last 170 candles…':S.jrNone?'No order block candidate on this symbol/timeframe yet: nothing is forming.':'Waiting for data.'}</div>`;S.jrEv=[];return}
-  const J=S.jr,c=S.candles,L=c.length,T=trackPlan(J,c),ev=J.ev.slice(),dn=J.d>0,P=J.P;
+  const J=S.jr,c=S.candles,L=c.length;if(J&&J.ev&&J.ev.some(e=>!c[e.i])){S.jr=null;S.jrEv=null;S.jrKey='';return renderJourney()}
+  const T=trackPlan(J,c),ev=J.ev.slice(),dn=J.d>0,P=J.P;
   if(T.f!=null&&T.f>=0){ev.push({i:T.f,col:'#ffffff',tag:'Fill',title:'Limit entry filled',det:`Price touched ${fmt(P.entry)}. Risk ${fmt(T.risk)} per unit; TP1 ${T.r1.toFixed(1)}R, TP2 ${T.r2.toFixed(1)}R.`,price:P.entry});
     if(T.t1>=0)ev.push({i:T.t1,col:'#26a69a',tag:'TP1',title:'TP1 reached: close 50%, stop to entry',det:`${fmt(P.tp1)} (${J.tp1src}) = +${T.r1.toFixed(1)}R on half the position.`,price:P.tp1});
     if(T.st==='sl'||T.st==='tp1be'||T.st==='tp2')ev.push({i:T.k,col:T.st==='tp2'?'#26a69a':'#ef5350',tag:T.st==='tp2'?'TP2':T.st==='sl'?'SL':'BE',title:T.st==='tp2'?'TP2 reached':T.st==='sl'?'Stopped out':'Stopped at entry after TP1',det:T.st==='tp2'?`${fmt(P.tp2)}: total +${T.r.toFixed(2)}R.`:T.st==='sl'?`${fmt(P.sl)}: −1R. The setup failed; the stop did its job.`:`Result +${T.r.toFixed(2)}R.`,price:T.st==='tp2'?P.tp2:T.st==='sl'?P.sl:P.entry})}
@@ -1784,19 +1806,21 @@ async function load(force){
   S.noData=null;S.demo=!live&&!(S.mode==='csv'&&S.csv);
   S.candles=data.lv?data.concat([data.lv]):data;S.A=analyze(data,n);S.htfTrend=null;S.vp=vprofile(data,LB[tf]);S.amd=amd(data,S.A,S.vp);
   S.btKey=sym+'|'+tf+'|'+S.mode+'|'+data[data.length-1].t+'|'+n+'|'+(+$('#spr').value||0);
-  S.sig=buildSignal(data,S.A,null,data.px,{sym});renderPanel();draw();
-  if(live)try{const hd=await td(sym,HTF[tf],false,()=>tok!==S.tok);if(tok!==S.tok)return;S.htfTrend=analyze(hd,n).trend}catch(e){}
+  if(S.jrKey&&S.jrKey.split('|').slice(0,2).join('|')!==sym+'|'+tf){S.jr=null;S.jrEv=null;S.jrRows=null;S.jrNone=false}
+  S.sig=buildSignal(data,S.A,null,data.px,{sym});try{renderPanel()}catch(e){log('panel: '+(e&&e.message))}draw();
+  const LT0={'5m':'1m','15m':'5m','1h':'15m','4h':'1h','1d':'4h'},pH=live?td(sym,HTF[tf],false,()=>tok!==S.tok).catch(()=>null):null,pL=live&&LT0[tf]?td(sym,LT0[tf],false,()=>tok!==S.tok).catch(()=>null):null;
+  if(live)try{const hd=await pH;if(!hd)throw 0;if(tok!==S.tok)return;S.htfTrend=analyze(hd,n).trend}catch(e){}
   S.sig=buildSignal(data,S.A,S.htfTrend,data.px,{sym});if(S.closed&&S.sig.entry!=null)S.sig.sub='Market closed or stale: plan applies at the next open · '+S.sig.sub;
   const LT={'5m':'1m','15m':'5m','1h':'15m','4h':'1h','1d':'4h'};
-  if(live&&LT[tf]&&$('#lyCV').checked)try{const lf=await td(sym,LT[tf],false,()=>tok!==S.tok);S.cp=cprofile(S.candles,lf.lv?lf.concat([lf.lv]):lf,tf)}catch(e){}
+  if(live&&LT[tf]&&$('#lyCV').checked)try{const lf=await pL;if(!lf)throw 0;S.cp=cprofile(S.candles,lf.lv?lf.concat([lf.lv]):lf,tf)}catch(e){}
   const sg0=S.sig;
-  if(live&&sg0.entry!=null&&sg0.inZone&&LT[tf])try{const ld=await td(sym,LT[tf],false,()=>tok!==S.tok),la=analyze(ld,n),e=la.events[la.events.length-1],tt=sg0.tapT||0;sg0.conf=!!(e&&e.dir===sg0.dir&&e.real&&ld.length-1-e.idx<=12&&ld[e.idx].t>=tt-TFMS[tf]/2)}catch(x){}
+  if(live&&sg0.entry!=null&&sg0.inZone&&LT[tf])try{const ld=await pL;if(!ld)throw 0;const la=analyze(ld,n),e=la.events[la.events.length-1],tt=sg0.tapT||0;sg0.conf=!!(e&&e.dir===sg0.dir&&e.real&&ld.length-1-e.idx<=12&&ld[e.idx].t>=tt-TFMS[tf]/2)}catch(x){}
   if(tok!==S.tok)return;const lc=S.candles[S.candles.length-1],pc=data[Math.max(0,data.length-25)].c,chg=(lc.c-pc)/pc*100;S._pc=pc;
   $('#px').innerHTML=`${fmt(lc.c)} <span class="${chg>=0?'up':'dn'}" style="font-size:12px">${chg>=0?'+':''}${chg.toFixed(2)}%</span>`;
   const key=sym+tf+S.sig.status+'|'+(S.sig.entry!=null?fmt(S.sig.entry):'')+(S.sig.conf?'|C':'')+(S.sig.react?'|R':'');
   if(S.lastKey!==null&&key!==S.lastKey){const m=`${sym} ${tf}: ${S.sig.status}${S.sig.entry!=null?' @ '+fmt(S.sig.entry):''}`;log(m);if(S.sig.entry!=null&&S.sig.verified)notify(m)}
   else if(S.lastKey===null)log(`Loaded ${sym} ${tf}: ${S.sig.status}`);
-  S.lastKey=key;S.offset=Math.min(S.offset,Math.max(0,data.length-20));renderPanel();draw();
+  S.lastKey=key;S.offset=Math.min(S.offset,Math.max(0,data.length-20));try{renderPanel()}catch(e){log('panel: '+(e&&e.message))}draw();
   if(S.sig.entry!=null&&S.sig.verified&&!S.demo)autoBT(data,n,tf,sym,()=>tok!==S.tok);
   if(live&&S.sig.entry!=null&&S.sig.verified&&INFO(sym).cls==='metal')runMetals();
   if(live&&INFO(sym).cls==='metal')swingRun();else renderSw();
@@ -1934,7 +1958,7 @@ async function scan0(){
 async function scan(){if(S.scanBusy)return;S.scanBusy=true;try{await scan0()}finally{S.scanBusy=false}}
 function useCr(k){const day=new Date().toISOString().slice(0,10);let o={};try{o=JSON.parse(localStorage.getItem('tdcr')||'{}')}catch(e){}if(o.d!==day)o={d:day,n:0};o.n+=k;try{localStorage.setItem('tdcr',JSON.stringify(o))}catch(e){}$('#cr').textContent='credits today ≈ '+o.n+'/'+CRL()+(store('tdout')===day?' · LIMIT HIT: using cache':'');return o.n}
 function sbuild(sym,h,st,n){const d=S.D[sym],A=analyze(d,n);S.cur=sym;const r={sym,A,h,sg:buildSignal(d,A,h,d.px),am:amd(d,A,vprofile(d,LB[st]))};S.cur=null;return r}
-async function livePx(sym){if(MT.use(sym,'1m')){try{const p=await MT.px1(sym);if(p>0)return p}catch(e){MT.fail(e);if(MT.mode()==='mt5'&&!(e&&e.ns))throw e}}if(BN.ok(sym))return bnPx(sym);try{const d=await kfTd(sym,'1m'),p=d.lv?d.lv.c:d.px;if(p>0)return p}catch(e){}if(!TDK())return null;await slot();
+async function livePx(sym){if(MT.use(sym,'1m')){try{const p=await MT.px1(sym);if(p>0)return p}catch(e){MT.fail(e);if(MT.mode()==='mt5'&&!(e&&e.ns))throw e}}if(BN.ok(sym)){try{const p=await bnPx(sym);if(p>0)return p}catch(e){}}try{const d=await kfTd(sym,'1m'),p=d.lv?d.lv.c:d.px;if(p>0)return p}catch(e){}if(!TDK())return null;await slot();
   const j=await(await fetch(`${TDB()}/price?symbol=${encodeURIComponent(sym)}&apikey=${encodeURIComponent(TDK())}`)).json();useCr(1);return j&&j.price?+j.price:null}
 const sk=r=>r.sg.status+'|'+r.sg.inZone+'|'+(r.sg.entry!=null);
 function chg(r,b){if(sk(r)!==b){const m=`${r.sym}: ${r.sg.status}${r.sg.entry!=null?' @ '+fmt(r.sg.entry,r.sym):''}${r.sg.inZone?' · IN ZONE':''}`;log(m);notify(m)}}
@@ -1945,7 +1969,7 @@ async function autoCycle(){
   S.asBusy=true;
   try{
     if(!S.scan.length||S.scan.some(r=>r.err&&/Mengumpulkan/.test(r.err))){await scan();S.asNext=Date.now()+(TFMS[$('#scStyle').value]<6e4?20000:60000);return}
-    if(TDK()&&KF.good===null&&useCr(0)>=CRL()-30){$('#asc').checked=false;$('#prog').textContent='Daily free-credit budget nearly used: live auto-scan paused';return}
+    if(TDK()&&KF.good===null&&useCr(0)>=CRL()-30&&!(TIK()&&TI.off<=Date.now()&&TI.u().h.length<TI.lim().h-5)){$('#asc').checked=false;$('#prog').textContent='Daily free-credit budget nearly used: live auto-scan paused';return}
     const st=$('#scStyle').value,n=clamp(+$('#swl').value||5,2,15),useH=$('#scHtf').checked,open=S.scan.filter(r=>!r.err&&mkt(r.sym).open);
     if(!open.length){$('#prog').textContent='Live · all markets closed, waiting';S.asNext=Date.now()+300000;return}
     $('#prog').textContent='Live · checking '+open.length+' markets';
