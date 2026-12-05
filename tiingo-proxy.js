@@ -2,10 +2,7 @@
 // SATU worker ini cukup: tempel URL-nya ke kolom "Feed Worker URL" (dan boleh juga ke "proxy Tiingo").
 // Deploy: dash.cloudflare.com > Workers & Pages > Create > Hello World > Edit code > tempel ini > Deploy.
 // Disarankan: Settings > Variables and Secrets > tambah secret TIINGO_KEY = token Tiingo (token tidak perlu ada di file HTML).
-const HOSTS = new Set([
-  'api.tiingo.com', 'api.kraken.com', 'query1.finance.yahoo.com', 'query2.finance.yahoo.com',
-  'fapi.binance.com', 'data-api.binance.vision', 'api.bybit.com', 'www.okx.com', 'api.gateio.ws', 'api.bitget.com',
-]);
+const HOSTS = new Set(['api.tiingo.com', 'api.kraken.com', 'query1.finance.yahoo.com', 'query2.finance.yahoo.com']);
 export default {
   async fetch(req, env) {
     const cors = {
@@ -28,7 +25,7 @@ export default {
     }
     if (t.hostname === 'api.tiingo.com' && env.TIINGO_KEY) t.searchParams.set('token', env.TIINGO_KEY);
     const r = await fetch(t.toString(), {
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; smc-proxy)', Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; smc-proxy)', Accept: 'application/json' },
       cf: { cacheTtl: 60, cacheEverything: true },
     });
     return new Response(r.body, { status: r.status, headers: { ...cors, 'Content-Type': r.headers.get('Content-Type') || 'application/json' } });
