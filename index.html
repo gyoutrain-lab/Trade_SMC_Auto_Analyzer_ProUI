@@ -376,7 +376,7 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 </head>
 <body>
 <header>
-  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r21 · Pro UI · Tiingo</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
+  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r22 · Pro UI · Tiingo</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
   <input id="key" type="password" placeholder="Optional: Twelve Data key (backup only; every symbol runs keyless)" title="Stored only in this browser"><button id="testKey">Test key</button><input id="tik" type="password" autocomplete="off" placeholder="Optional: Tiingo key (cadangan screener jika Twelve Data habis)" title="Tersimpan hanya di browser ini. Daftar gratis: tiingo.com, lalu Account, API, Token (tiingo.com/account/api/token)"><button id="testTik" title="Uji key Tiingo dan cakupan data: FX, emas, crypto, saham (memakai sekitar 4 request dari jatah 50 per jam)">Test Tiingo</button><button id="netChk">Network check</button><select id="dsrc" class="adv" title="Where candles come from"><option value="auto">Source: Smart (MT5 Bridge if set, Twelve Data for FX/stocks if key, Tiingo when Twelve Data runs out, Binance for gold/crypto)</option><option value="td">Source: Twelve Data first (uses credits)</option><option value="ti">Source: Tiingo first (gratis, 50 request/jam)</option><option value="mt5">Source: MT5 Bridge only (EA lokal, tanpa fallback)</option><option value="free">Source: free feeds only</option></select><input id="kfp" class="adv" type="text" placeholder="Optional: feed Worker URL (Kraken/Yahoo relay)" title="Your own Cloudflare Worker, see feed-proxy.js" style="width:210px"><input id="tdp" type="text" placeholder="Optional: proxy URL (if Twelve Data is blocked)" title="Your own Cloudflare Worker URL; leave empty normally" style="width:190px"><input id="tip" type="text" placeholder="Optional: proxy URL (if Tiingo is blocked)" title="Hanya jika browser memblokir api.tiingo.com (CORS/ISP). Worker Anda harus meneruskan path dan query ke https://api.tiingo.com. Kosongkan normalnya." style="width:190px">
   <input id="sym" type="text" value="XAU/USD" list="symlist" title="Twelve Data symbol">
   <datalist id="symlist"><option>XAU/USD<option>XAG/USD<option>EUR/USD<option>GBP/USD<option>USD/JPY<option>AUD/USD<option>SPY<option>QQQ<option>GLD<option>AAPL<option>NVDA<option>BTC/USD<option>ETH/USD<option>GBP/JPY<option>EUR/JPY<option>USD/CAD<option>IWM<option>MSFT<option>TSLA</datalist>
@@ -1167,7 +1167,8 @@ function trackPlan(J,c){
 function renderJourney(){
   const el=$('#jrOut');if(!el)return;
   if(!S.jr){el.innerHTML=`<div class="hint">${S.jrBusy?'Replaying the last 170 candles…':S.jrNone?'No order block candidate on this symbol/timeframe yet: nothing is forming.':'Waiting for data.'}</div>`;S.jrEv=[];return}
-  const J=S.jr,c=S.candles,L=c.length,T=trackPlan(J,c),ev=J.ev.slice(),dn=J.d>0,P=J.P;
+  const J=S.jr,c=S.candles,L=c.length;if(J&&J.ev&&J.ev.some(e=>!c[e.i])){S.jr=null;S.jrEv=null;S.jrKey='';return renderJourney()}
+  const T=trackPlan(J,c),ev=J.ev.slice(),dn=J.d>0,P=J.P;
   if(T.f!=null&&T.f>=0){ev.push({i:T.f,col:'#ffffff',tag:'Fill',title:'Limit entry filled',det:`Price touched ${fmt(P.entry)}. Risk ${fmt(T.risk)} per unit; TP1 ${T.r1.toFixed(1)}R, TP2 ${T.r2.toFixed(1)}R.`,price:P.entry});
     if(T.t1>=0)ev.push({i:T.t1,col:'#26a69a',tag:'TP1',title:'TP1 reached: close 50%, stop to entry',det:`${fmt(P.tp1)} (${J.tp1src}) = +${T.r1.toFixed(1)}R on half the position.`,price:P.tp1});
     if(T.st==='sl'||T.st==='tp1be'||T.st==='tp2')ev.push({i:T.k,col:T.st==='tp2'?'#26a69a':'#ef5350',tag:T.st==='tp2'?'TP2':T.st==='sl'?'SL':'BE',title:T.st==='tp2'?'TP2 reached':T.st==='sl'?'Stopped out':'Stopped at entry after TP1',det:T.st==='tp2'?`${fmt(P.tp2)}: total +${T.r.toFixed(2)}R.`:T.st==='sl'?`${fmt(P.sl)}: −1R. The setup failed; the stop did its job.`:`Result +${T.r.toFixed(2)}R.`,price:T.st==='tp2'?P.tp2:T.st==='sl'?P.sl:P.entry})}
@@ -1801,7 +1802,8 @@ async function load(force){
   S.noData=null;S.demo=!live&&!(S.mode==='csv'&&S.csv);
   S.candles=data.lv?data.concat([data.lv]):data;S.A=analyze(data,n);S.htfTrend=null;S.vp=vprofile(data,LB[tf]);S.amd=amd(data,S.A,S.vp);
   S.btKey=sym+'|'+tf+'|'+S.mode+'|'+data[data.length-1].t+'|'+n+'|'+(+$('#spr').value||0);
-  S.sig=buildSignal(data,S.A,null,data.px,{sym});renderPanel();draw();
+  if(S.jrKey&&S.jrKey.split('|').slice(0,2).join('|')!==sym+'|'+tf){S.jr=null;S.jrEv=null;S.jrRows=null;S.jrNone=false}
+  S.sig=buildSignal(data,S.A,null,data.px,{sym});try{renderPanel()}catch(e){log('panel: '+(e&&e.message))}draw();
   if(live)try{const hd=await td(sym,HTF[tf],false,()=>tok!==S.tok);if(tok!==S.tok)return;S.htfTrend=analyze(hd,n).trend}catch(e){}
   S.sig=buildSignal(data,S.A,S.htfTrend,data.px,{sym});if(S.closed&&S.sig.entry!=null)S.sig.sub='Market closed or stale: plan applies at the next open · '+S.sig.sub;
   const LT={'5m':'1m','15m':'5m','1h':'15m','4h':'1h','1d':'4h'};
@@ -1813,7 +1815,7 @@ async function load(force){
   const key=sym+tf+S.sig.status+'|'+(S.sig.entry!=null?fmt(S.sig.entry):'')+(S.sig.conf?'|C':'')+(S.sig.react?'|R':'');
   if(S.lastKey!==null&&key!==S.lastKey){const m=`${sym} ${tf}: ${S.sig.status}${S.sig.entry!=null?' @ '+fmt(S.sig.entry):''}`;log(m);if(S.sig.entry!=null&&S.sig.verified)notify(m)}
   else if(S.lastKey===null)log(`Loaded ${sym} ${tf}: ${S.sig.status}`);
-  S.lastKey=key;S.offset=Math.min(S.offset,Math.max(0,data.length-20));renderPanel();draw();
+  S.lastKey=key;S.offset=Math.min(S.offset,Math.max(0,data.length-20));try{renderPanel()}catch(e){log('panel: '+(e&&e.message))}draw();
   if(S.sig.entry!=null&&S.sig.verified&&!S.demo)autoBT(data,n,tf,sym,()=>tok!==S.tok);
   if(live&&S.sig.entry!=null&&S.sig.verified&&INFO(sym).cls==='metal')runMetals();
   if(live&&INFO(sym).cls==='metal')swingRun();else renderSw();
