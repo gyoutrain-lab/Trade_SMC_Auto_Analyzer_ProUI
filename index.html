@@ -376,7 +376,7 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 </head>
 <body>
 <header>
-  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r34 · Pro UI · Tiingo · Entry Guide · Guide Picks</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
+  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r35 · Pro UI · Tiingo · Entry Guide · Guide Picks · Auto-All</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
   <input id="key" type="password" placeholder="Optional: Twelve Data key (backup only; every symbol runs keyless)" title="Stored only in this browser"><button id="testKey">Test key</button><input id="tik" type="password" autocomplete="off" placeholder="Optional: Tiingo key (cadangan screener jika Twelve Data habis)" title="Tersimpan hanya di browser ini. Daftar gratis: tiingo.com, lalu Account, API, Token (tiingo.com/account/api/token)"><button id="testTik" title="Uji key Tiingo dan cakupan data: FX, emas, crypto, saham (memakai sekitar 4 request dari jatah 50 per jam)">Test Tiingo</button><button id="netChk">Network check</button><select id="dsrc" class="adv" title="Where candles come from"><option value="auto">Source: Smart (MT5 Bridge if set, Twelve Data for FX/stocks if key, Tiingo when Twelve Data runs out, Binance for gold/crypto)</option><option value="td">Source: Twelve Data first (uses credits)</option><option value="ti">Source: Tiingo first (gratis, 50 request/jam)</option><option value="mt5">Source: MT5 Bridge only (EA lokal, tanpa fallback)</option><option value="free">Source: free feeds only</option></select><input id="kfp" class="adv" type="text" placeholder="Optional: feed Worker URL (Kraken/Yahoo relay)" title="Your own Cloudflare Worker, see feed-proxy.js" style="width:210px"><input id="tdp" type="text" placeholder="Optional: proxy URL (if Twelve Data is blocked)" title="Your own Cloudflare Worker URL; leave empty normally" style="width:190px"><input id="tip" type="text" placeholder="Optional: proxy URL (if Tiingo is blocked)" title="Hanya jika browser memblokir api.tiingo.com (CORS/ISP). Worker Anda harus meneruskan path dan query ke https://api.tiingo.com. Kosongkan normalnya." style="width:190px">
   <input id="sym" type="text" value="XAU/USD" list="symlist" title="Twelve Data symbol">
   <datalist id="symlist"><option>XAU/USD<option>XAG/USD<option>EUR/USD<option>GBP/USD<option>USD/JPY<option>AUD/USD<option>SPY<option>QQQ<option>GLD<option>AAPL<option>NVDA<option>BTC/USD<option>ETH/USD<option>GBP/JPY<option>EUR/JPY<option>USD/CAD<option>IWM<option>MSFT<option>TSLA</datalist>
@@ -1105,7 +1105,7 @@ function cprofile(c,ltf,tf){
 const nyParts=ts=>{const p=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',minute:'numeric',hour12:false}).formatToParts(new Date(ts)),g=t=>p.find(x=>x.type===t).value;return{d:g('weekday'),h:(+g('hour')%24)+(+g('minute'))/60}};
 /* Margin survival for tight accounts: 1 lot = 100 oz gold / 5000 oz silver (check your broker's contract size) */
 function marginCalc(sym,entry,sl){
-  const k=cs(sym),bal=+$('#bal').value||0,lv=+$('#lev').value||1,rp=Math.min(+$('#risk').value||1,RAV()?.5:100),so=(+$('#mcl').value||50)/100,rd=Math.abs(entry-sl),budget=bal*rp/100;
+  const k=csA(sym),bal=+$('#bal').value||0,lv=+$('#lev').value||1,rp=Math.min(+$('#risk').value||1,RAV()?.5:100),so=(+$('#mcl').value||50)/100,rd=Math.abs(entry-sl),budget=bal*rp/100;
   const raw=rd?budget/(rd*k):0,lot=Math.max(.01,Math.floor(raw*100)/100),units=lot*k,loss=units*rd,margin=units*entry/lv;
   const soDist=units?(bal-so*margin)/units:0;
   return{k,bal,lv,rp,budget,rd,lot,minLot:raw<.01,units,loss,lossPct:bal?loss/bal*100:0,margin,mlSL:margin?(bal-loss)/margin*100:0,soDist,soRatio:rd?soDist/rd:0,stops:loss?Math.floor(bal*.5/loss):0,maxSL:budget/(.01*k),
@@ -1671,6 +1671,8 @@ document.querySelectorAll('.layers input').forEach(i=>i.addEventListener('change
 
 /* ===== PANEL ===== */
 const cs=s=>/^XAU/.test(s)?100:/^XAG/.test(s)?5000:/^[A-Z]{3}\/[A-Z]{3}$/.test(s)&&!/BTC|ETH|SOL/.test(s)?1e5:1;
+function gdDiv(){return store('gacct')==='cent'?100:1}
+const csA=s=>cs(s)/gdDiv();
 function renderPanel(){
   const A=S.A,sg=S.sig,c=S.candles;if(!A||!sg)return;
   const cls=sg.status==='NO TRADE'?'none':(sg.dir>0?'long':'short'),tf=$('#tf').value;
@@ -1790,7 +1792,7 @@ function renderSV(){
 const quoteUSD=(s,p)=>{const m=s.match(/^([A-Z0-9]+)\/([A-Z]{3})$/);if(!m||m[2]==='USD')return 1;if(m[1]==='USD')return 1/p;return +$('#qfx').value||null};
 function renderRisk(){
   const sg=S.sig;if(!sg||sg.entry==null){$('#riskOut').innerHTML='<div>Size</div><div>no active plan</div>';return}
-  const sym=S.sym,bal=+$('#bal').value||0,lv=+$('#lev').value||1,amt=bal*(+$('#risk').value||0)/100,qf=quoteUSD(sym,sg.entry),k=cs(sym);
+  const sym=S.sym,bal=+$('#bal').value||0,lv=+$('#lev').value||1,amt=bal*(+$('#risk').value||0)/100,qf=quoteUSD(sym,sg.entry),k=csA(sym);
   if(!qf){$('#riskOut').innerHTML='<div>Size</div><div class="warn">enter Quote→USD rate</div>';return}
   const rd=Math.abs(sg.entry-sg.sl)*qf;let u=amt/rd,capped=false;const mx=bal*lv/(sg.entry*qf);if(u>mx){u=mx;capped=true}
   const cost=u*sg.cost*qf;
@@ -1882,7 +1884,7 @@ function renderGuide(){
   el.innerHTML=h;
 }
 {const sel=$('#gdAcct'),pb=$('#gdPreset');
- if(sel){sel.value=gdAcct();sel.addEventListener('change',()=>{store('gacct',sel.value);renderGuide()})}
+ if(sel){sel.value=gdAcct();sel.addEventListener('change',()=>{store('gacct',sel.value);try{renderScan()}catch(e){}try{renderPanel()}catch(e){}renderGuide()})}
  if(pb)pb.addEventListener('click',()=>{$('#bal').value=10;$('#lev').value=500;$('#risk').value=Math.max(+$('#risk').value||0,1);['bal','lev','risk'].forEach(i=>$('#'+i).dispatchEvent(new Event('input')));renderGuide()});
  ['#bal','#lev','#news'].forEach(q=>{const e=$(q);if(e)e.addEventListener('input',renderGuide)});
  setInterval(()=>{try{if(!document.hidden)renderGuide()}catch(e){}},2000)}
@@ -1974,9 +1976,12 @@ $('#mtf').addEventListener('click',e=>{const r=e.target.closest('tr[data-t]');if
 $('#mtfBtn').addEventListener('click',mtf);
 
 /* ===== SCREENER ===== */
-$('#pre').innerHTML=Object.keys(PRE).map(k=>`<option>${k}</option>`).join('');
-$('#pre').addEventListener('change',()=>{$('#wl').value=PRE[$('#pre').value];store('wl',$('#wl').value)});
-$('#wl').value=store('wl')||PRE[Object.keys(PRE)[0]];
+const ALLK='Auto · Semua pasar (campuran: forex, emas/perak, saham US, kripto)';PRE[ALLK]=[...new Set(Object.values(PRE).join(',').split(','))].join(',');
+$('#pre').innerHTML=[ALLK,...Object.keys(PRE).filter(k=>k!==ALLK)].map(k=>`<option>${k}</option>`).join('');
+if(store('gpv')!=='1'){store('gpv','1');store('pre',ALLK);store('wl',PRE[ALLK])}
+$('#pre').value=PRE[store('pre')]?store('pre'):ALLK;
+$('#pre').addEventListener('change',()=>{$('#wl').value=PRE[$('#pre').value];store('wl',$('#wl').value);store('pre',$('#pre').value)});
+$('#wl').value=store('wl')||PRE[ALLK];
 $('#wl').addEventListener('change',()=>store('wl',$('#wl').value));
 const pipSz=sym=>{const c=INFO(sym).cls;return c==='fx'?(/JPY$/.test(sym)?.01:.0001):/^XAU/.test(sym)?.1:/^XAG/.test(sym)?.01:null};
 const fp=(x,sym,d)=>{const z=pipSz(sym);return x==null||isNaN(x)?'–':z?(x/z).toFixed(d==null?1:d)+'p':fmt(x,sym)};
@@ -2101,7 +2106,7 @@ async function scan0(){
   $('#prog').textContent=S.stop?'stopped':`done in ${Math.round((Date.now()-t0)/1000)}s · ${top.length} setup(s)`+(useH?'':' (no HTF check)');
   S.scan.forEach(r=>{if(!r.err)r._gp=gdPick(r)});
   if(top.length){const b=top.sort((a,b)=>b.sg.score-a.sg.score)[0];log(`Screener ${STYLE[st]}: best ${b.sym} ${b.sg.status} @ ${fmt(b.sg.entry,b.sym)}`)}
-  {const pk=S.scan.filter(r=>r._gp).map(r=>({r,g:r._gp})).sort(gpSort);if(pk.length)notify(gpMsg(pk[0].r))}
+  {const pk=S.scan.filter(r=>r._gp).map(r=>({r,g:r._gp})).sort(gpSort);pk.slice(0,5).forEach(x=>gpAlarm(x.r))}
 }
 /* Scan manual selalu mencoba semua sumber dari awal: catatan 'sumber mati' sementara dihapus (penolakan HTTP 403/451 Binance tetap diingat 30 mnt) */
 function resetDead(){const now=Date.now();for(const k in BN.dead)if(BN.dead[k]<=now)delete BN.dead[k];try{KF.dead={}}catch(e){}WP._wd=0;for(const k in WP)if(/^[dn]:/.test(k))delete WP[k];if(TI.why==='jaringan'){TI.off=0;TI.nf=0;TI.badge()}}
@@ -2111,7 +2116,31 @@ function sbuild(sym,h,st,n){const d=S.D[sym],A=analyze(d,n);S.cur=sym;const r={s
 async function livePx(sym){if(MT.use(sym,'1m')){try{const p=await MT.px1(sym);if(p>0)return p}catch(e){MT.fail(e);if(MT.mode()==='mt5'&&!(e&&e.ns))throw e}}if(BN.ok(sym)){try{const p=await bnPx(sym);if(p>0)return p}catch(e){}}try{const d=await kfTd(sym,'1m'),p=d.lv?d.lv.c:d.px;if(p>0)return p}catch(e){}if(!TDK())return null;await slot();
   const j=await(await fetch(`${TDB()}/price?symbol=${encodeURIComponent(sym)}&apikey=${encodeURIComponent(TDK())}`)).json();useCr(1);return j&&j.price?+j.price:null}
 const sk=r=>r.sg.status+'|'+r.sg.inZone+'|'+(r.sg.entry!=null);
-function chg(r,b){const g=gdPick(r),pc=r._gp?r._gp.cat:'';r._gp=g;if(sk(r)!==b){log(`${r.sym}: ${r.sg.status}${r.sg.entry!=null?' @ '+fmt(r.sg.entry,r.sym):''}${r.sg.inZone?' · IN ZONE':''}`)}if(g&&g.cat!==pc){const m=gpMsg(r);log(m);notify(m)}}
+/* ===== Guide alarm: suara, getar, notifikasi sistem, dan push ntfy (HP) untuk ticker Guide Picks; dedupe 6 jam per ticker/arah/kategori ===== */
+const GPS={};try{Object.assign(GPS,JSON.parse(store('gpSent')||'{}'))}catch(e){}
+function gpAlarm(r){
+  try{
+    const g=r&&r._gp;if(!g||!$('#alerts').checked)return;
+    if(g.cat==='POTENSIAL'&&!g.open)return;
+    const now=Date.now(),key=r.sym+'|'+g.dir+'|'+g.cat+(g.conf?'|C':'');
+    if(GPS[key]&&now-GPS[key]<6*36e5)return;
+    GPS[key]=now;for(const k in GPS)if(now-GPS[k]>864e5)delete GPS[k];store('gpSent',JSON.stringify(GPS));
+    const hot=g.cat==='AKTIF'&&g.conf,s=r.sg,msg=gpMsg(r)+(g.cat==='AKTIF'?(g.conf?' · KONFIRMASI OK, cek panel Entry Guide sebelum entry':' · tunggu candle reaksi atau CHoCH, jangan entry di garis zona'):' · pantau, belum entry')+(s.sl!=null?' · SL '+fmt(s.sl,r.sym)+' TP1 '+fmt(s.tp1,r.sym):'');
+    log('GUIDE '+g.cat+': '+msg);
+    try{const a=gpAlarm.ctx||(gpAlarm.ctx=new(window.AudioContext||window.webkitAudioContext)());a.resume();const n=hot?6:3;for(let i=0;i<n;i++){const o=a.createOscillator(),gn=a.createGain();o.type='square';o.frequency.value=i%2?1320:880;gn.gain.value=.3;o.connect(gn);gn.connect(a.destination);o.start(a.currentTime+i*.28);o.stop(a.currentTime+i*.28+.2)}}catch(e){}
+    try{navigator.vibrate&&navigator.vibrate(hot?[500,150,500,150,900]:[300,100,300])}catch(e){}
+    pushNote('SMC '+g.cat+' · '+r.sym,msg,{requireInteraction:hot,tag:'gp-'+r.sym,renotify:true,vibrate:[300,100,300]});
+    const t=(store('adNt')||'').trim();if(t)fetch('https://ntfy.sh/'+encodeURIComponent(t),{method:'POST',body:msg,headers:{Title:'SMC '+g.cat+' '+r.sym,Priority:hot?'5':'4',Tags:hot?'rotating_light':'eyes'}}).catch(()=>{});
+  }catch(e){}
+}
+/* auto-scan dan alert aktif secara bawaan (bisa dimatikan; pilihan diingat) */
+{const as=$('#asc'),al=$('#alerts');
+ if(as){as.checked=store('asc')!=='0';as.addEventListener('change',()=>store('asc',as.checked?'1':'0'))}
+ if(al){al.checked=store('alerts')!=='0';al.addEventListener('change',()=>store('alerts',al.checked?'1':'0'))}
+ const arm=()=>{try{if(al&&al.checked&&'Notification' in window&&Notification.permission==='default')Notification.requestPermission()}catch(e){}try{if(as&&as.checked&&navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}};
+ document.addEventListener('click',arm,{once:true});
+ document.addEventListener('visibilitychange',()=>{try{if(document.visibilityState==='visible'&&as&&as.checked&&navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}})}
+function chg(r,b){const g=gdPick(r),pc=r._gp?r._gp.cat:'';r._gp=g;if(sk(r)!==b){log(`${r.sym}: ${r.sg.status}${r.sg.entry!=null?' @ '+fmt(r.sg.entry,r.sym):''}${r.sg.inZone?' · IN ZONE':''}`)}if(g&&g.cat!==pc)gpAlarm(r)}
 /* Live auto-scan: candles refresh only when a bar closes (structure changes only then); live price is polled only for symbols with an active plan */
 async function autoCycle(){
   if(!$('#asc').checked||S.scanBusy||S.asBusy||Date.now()<(S.asNext||0))return;
@@ -2461,7 +2490,7 @@ function sessCur(){const n=new Date(),h=n.getUTCHours()+n.getUTCMinutes()/60,c=[
 async function autoPick(n){
   if(AD.auto&&Date.now()-AD.auto.at<9e5)return AD.auto.list;
   const h=new Date().getUTCHours(),cur=sessCur(),cand=FXP.filter(s=>mkt(s).open&&(/^XA[UG]/.test(s)?h>=7&&h<17:s.split('/').some(x=>cur.includes(x)))),sc=[];
-  await scPool(cand,SC_CONC,async s=>{try{const d=await scTd(s,'1h'),A=analyze(d,n),L=d.length,a=A.atr[L-1],px=d.px!=null?d.px:d[L-1].c,e=envChk(d,A,L),cost=INFO(s,px).spr/a,bal=+$('#bal').value||0,q=quoteUSD(s,px);if(bal>0&&bal<=200&&q&&.01*cs(s)*1.5*a*q/bal>.25)return;
+  await scPool(cand,SC_CONC,async s=>{try{const d=await scTd(s,'1h'),A=analyze(d,n),L=d.length,a=A.atr[L-1],px=d.px!=null?d.px:d[L-1].c,e=envChk(d,A,L),cost=INFO(s,px).spr/a,bal=+$('#bal').value||0,q=quoteUSD(s,px);if(bal>0&&bal<=200&&q&&.01*csA(s)*1.5*a*q/bal>.25)return;
     if(cost<=.2&&e.er>=.2&&e.ratio>=.6&&e.ratio<=1.8)sc.push({s,v:Math.min(e.er/.45,1)*50+(1-Math.min(cost*5,1))*30+Math.min(e.ratio,1.4)/1.4*20})}catch(x){}});
   sc.sort((x,y)=>y.v-x.v);AD.auto={at:Date.now(),list:sc.slice(0,4).map(x=>x.s),cand:cand.length};return AD.auto.list}
 const hintAuto=()=>AD.auto?`<div class="hint">Auto watchlist (${AD.auto.cand} open markets checked, refreshed every 15 min${(+$('#bal').value||1e9)<=200?', only markets your balance can carry at 0.01 lot':''}): <b>${AD.auto.list.join(', ')||'none passes the spread / trend filter right now'}</b>${TDK()?'':' · add a Twelve Data key to include forex'}</div>`:'';
@@ -2619,7 +2648,7 @@ function mdQ(s,R){const q=s.split('/')[1],iv={JPY:'USD/JPY',CAD:'USD/CAD',CHF:'U
 function qOf(sym,px){const R={};Object.keys(S.D||{}).forEach(k=>{const x=S.D[k];if(x&&x.length)R[k]=x.px!=null?x.px:x[x.length-1].c});if(S.md)S.md.rows.forEach(r=>{if(r.px)R[r.s]=r.px});R[sym]=px;return mdQ(sym,R)}
 /* what one 0.01-lot trade really costs and risks on the balance (loss, spread+commission, margin level at the stop, stops to -50%) */
 function microCalc(sym,entry,sl,tp1){
-  const bal=+$('#bal').value||0,lv=+$('#mdLv').value||500,cm=+$('#mdCm').value||0,k=cs(sym),q=qOf(sym,entry);if(!q||!bal)return null;
+  const bal=+$('#bal').value||0,lv=+$('#mdLv').value||500,cm=+$('#mdCm').value||0,k=csA(sym),q=qOf(sym,entry);if(!q||!bal)return null;
   const inf=INFO(sym,entry),u=.01*k,rd=Math.abs(entry-sl),loss=u*rd*q,cost=u*inf.spr*q+cm*.01,mg=u*entry*q/lv,Mx=Math.max(bal-loss,0)/3,gain=tp1==null?0:u*Math.abs(tp1-entry)*q-cost;
   return{bal,lv,loss,pct:loss/bal*100,cost,costPct:loss?cost/loss*100:0,mg,mlSL:mg?(bal-loss)/mg*100:0,lvNeed:Mx?u*entry*q/Mx:Infinity,net1:loss?gain/loss:0,stops:loss?Math.floor(bal*.5/loss):0}
 }
@@ -2695,7 +2724,7 @@ function renderMd(){
   h+=`<div class="ckh">Continuity entry · ${esc(S.sym||'')} ${$('#tf').value} · flag after an impulse, then the minor break</div>`;
   if(!C)h+='<div class="hint">Load a chart first.</div>';
   else if(C.why)h+=`<div class="hint">${esc(C.why)}</div>`;
-  else{const P=C.plan,f=x=>fmt(x,S.sym),q=quoteUSD(S.sym,P.entry),loss=q?(.01*cs(S.sym)*P.rk*q):null,pc=loss!=null&&bal?loss/bal*100:null;
+  else{const P=C.plan,f=x=>fmt(x,S.sym),q=quoteUSD(S.sym,P.entry),loss=q?(.01*csA(S.sym)*P.rk*q):null,pc=loss!=null&&bal?loss/bal*100:null;
     h+=`<div class="vd ${C.state==='ENTRY NOW'?(C.d>0?'up':'dn'):C.state.startsWith('NO')?'':'warn'}">${C.d>0?'BUY':'SELL'} · ${C.state}<small>Flag ${f(C.lo)} to ${f(C.hi)} after a leg of ${f(C.pole)}.</small></div>`
       +C.rows.map(x=>`<div class="ck"><b class="${x.ok===true?'up':x.ok===false?'dn':'warn'}">${x.ok===true?'✓':x.ok===false?'✗':'…'}</b><div><span>${esc(x.k)}</span><small>${esc(x.txt)}</small></div></div>`).join('')
       +`<div class="kv" style="margin-top:6px"><div>Entry</div><div>${f(P.entry)}</div><div>Stop loss</div><div class="dn">${f(P.sl)}</div><div>TP1 · TP2</div><div class="up">${f(P.tp1)} · ${f(P.tp2)}</div>${loss!=null?`<div>Loss at 0.01 lot</div><div class="${fit(pc)[0]}">$${loss.toFixed(2)} (${pc.toFixed(0)}% of balance) · ${fit(pc)[1]}</div>`:''}</div>`}
