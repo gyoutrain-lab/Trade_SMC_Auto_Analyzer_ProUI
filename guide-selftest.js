@@ -38,6 +38,10 @@ const path=require('path'),{chromium}=require('playwright');
     gpCancel('BTC/USD',1,'tes');ok('BATAL tidak diulang',calls.length===2,calls);
     calls.length=0;const W=mk('SOL/USD',{react:false,conf:false,inZone:false,tapped:false,dist:2,rr1:0.2,cr:.1},.55);W._gp=gdPick(W);S.scan=[W];
     ok('skor rendah tidak memicu alarm',W._gp&&W._gp.score<GP_MIN,W._gp&&W._gp.score);gpAlarm(W);ok('alarm skor rendah ditekan',calls.length===0,calls);
+    /* Entry Guide: Pro Desk yang belum menghitung simbol tidak boleh memblokir langkah 7 */
+    S.sym='EUR/USD';$('#tf').value='15m';{const d=demo('15m');S.candles=d;S.A=analyze(d,5);S.htfTrend=S.A.trend||1;S.vp=vprofile(d,LB['15m']);S.amd=amd(d,S.A,S.vp);S.sig=buildSignal(d,S.A,S.htfTrend,d[d.length-1].c,{sym:'EUR/USD'})}
+    PRO.cur=null;renderGuide();{const t=document.querySelector('#gdOut').innerText;ok('langkah 7 tanpa data desk = tidak memblokir',/tidak memblokir/.test(t)&&/\/6 lolos|ENTRY|JANGAN/.test(t)&&!/✗\s*\n7 ·/.test(t),t.slice(0,400))}
+    ok('langkah 2 menjelaskan zona terdekat',/ATR|Tidak ada order block|Belum ada kandidat|lolos semua gate|terverifikasi|berlawanan/.test(document.querySelector('#gdOut').innerText));
     return T});
   let bad=0;res.forEach(t=>{console.log((t.ok?'PASS ':'FAIL ')+t.n+(t.ok?'':'  → '+t.x));if(!t.ok)bad++});
   if(errs.length){console.log('PAGE ERRORS',errs);bad++}
