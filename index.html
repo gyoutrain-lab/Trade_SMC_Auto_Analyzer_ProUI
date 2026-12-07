@@ -376,7 +376,7 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 </head>
 <body>
 <header>
-  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r36 · Pro UI · Tiingo · Entry Guide · Guide Score</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
+  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r37 · Pro UI · Tiingo · Entry Guide · Guide Score</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
   <input id="key" type="password" placeholder="Optional: Twelve Data key (backup only; every symbol runs keyless)" title="Stored only in this browser"><button id="testKey">Test key</button><input id="tik" type="password" autocomplete="off" placeholder="Optional: Tiingo key (cadangan screener jika Twelve Data habis)" title="Tersimpan hanya di browser ini. Daftar gratis: tiingo.com, lalu Account, API, Token (tiingo.com/account/api/token)"><button id="testTik" title="Uji key Tiingo dan cakupan data: FX, emas, crypto, saham (memakai sekitar 4 request dari jatah 50 per jam)">Test Tiingo</button><button id="netChk">Network check</button><select id="dsrc" class="adv" title="Where candles come from"><option value="auto">Source: Smart (MT5 Bridge if set, Twelve Data for FX/stocks if key, Tiingo when Twelve Data runs out, Binance for gold/crypto)</option><option value="td">Source: Twelve Data first (uses credits)</option><option value="ti">Source: Tiingo first (gratis, 50 request/jam)</option><option value="mt5">Source: MT5 Bridge only (EA lokal, tanpa fallback)</option><option value="free">Source: free feeds only</option></select><input id="kfp" class="adv" type="text" placeholder="Optional: feed Worker URL (Kraken/Yahoo relay)" title="Your own Cloudflare Worker, see feed-proxy.js" style="width:210px"><input id="tdp" type="text" placeholder="Optional: proxy URL (if Twelve Data is blocked)" title="Your own Cloudflare Worker URL; leave empty normally" style="width:190px"><input id="tip" type="text" placeholder="Optional: proxy URL (if Tiingo is blocked)" title="Hanya jika browser memblokir api.tiingo.com (CORS/ISP). Worker Anda harus meneruskan path dan query ke https://api.tiingo.com. Kosongkan normalnya." style="width:190px">
   <input id="sym" type="text" value="XAU/USD" list="symlist" title="Twelve Data symbol">
   <datalist id="symlist"><option>XAU/USD<option>XAG/USD<option>EUR/USD<option>GBP/USD<option>USD/JPY<option>AUD/USD<option>SPY<option>QQQ<option>GLD<option>AAPL<option>NVDA<option>BTC/USD<option>ETH/USD<option>GBP/JPY<option>EUR/JPY<option>USD/CAD<option>IWM<option>MSFT<option>TSLA</datalist>
@@ -1805,6 +1805,10 @@ function gdNewsHit(){
   for(const x of t){const[h,mi]=x.split(':').map(Number),df=Math.abs(h*60+mi-m);if(Math.min(df,1440-df)<=15)return x}
   return '';
 }
+function gdZoneHint(A,D,px,L){
+  try{const a=A.atr[L-1],z=(A.obs||[]).filter(o=>o.dir===D&&o.mit===null).map(o=>({o,dd:D>0?(px>o.top?px-o.top:px>=o.bot?0:Infinity):(px<o.bot?o.bot-px:px<=o.top?0:Infinity)})).filter(x=>isFinite(x.dd)).sort((x,y)=>x.dd-y.dd)[0];
+    if(!z)return'Tidak ada order block baru searah di sisi harga: harga sudah melewati zona-zonanya. Tunggu struktur baru, jangan dikejar';
+    return(D>0?'Demand':'Supply')+' terdekat '+fmt(z.o.bot)+' sampai '+fmt(z.o.top)+', berjarak '+(z.dd/a).toFixed(1)+' ATR. '+(z.dd/a>4?'Terlalu jauh (batas 4 ATR): tunggu pullback ke area ini, alert aktif saat jaraknya 3 ATR atau kurang':'Sudah dekat tetapi belum lolos semua gate SMC')}catch(e){return'Belum ada zona yang lolos semua gate'}}
 function renderGuide(){
   const el=$('#gdOut');if(!el)return;
   const sym=S.sym,A=S.A,sg=S.sig,c=S.candles;
@@ -1822,7 +1826,7 @@ function renderGuide(){
   /* 2. Zona */
   if(D===0)add('2 · Zona OB/FVG terverifikasi',null,'Belum dievaluasi: bias belum ada');
   else{const ok=sg.entry!=null&&sg.verified&&sg.dir===D;
-    add('2 · Zona OB/FVG terverifikasi',ok,ok?nm(D)+' zona @ '+fmt(sg.entry)+(sg.inZone?' · harga SUDAH di zona':sg.tapped?' · zona sudah di-retest':' · tunggu harga turun/naik ke zona'):sg.entry!=null&&sg.dir!==D?'Zona yang ada berlawanan dengan bias besar: abaikan':sg.watch?'Zona kandidat gagal: '+sg.failed:'Belum ada zona yang lolos semua gate')}
+    add('2 · Zona OB/FVG terverifikasi',ok,ok?nm(D)+' zona @ '+fmt(sg.entry)+(sg.inZone?' · harga SUDAH di zona':sg.tapped?' · zona sudah di-retest':' · tunggu harga turun/naik ke zona'):sg.entry!=null&&sg.dir!==D?'Zona yang ada berlawanan dengan bias besar: abaikan':sg.watch?'Zona kandidat gagal: '+sg.failed:gdZoneHint(A,D,px,L))}
   /* 3. Sweep + break */
   if(D===0)add('3 · Sweep likuiditas + break nyata',null,'Belum dievaluasi: bias belum ada');
   else{const sws=A.sweeps.filter(x=>x.dir===D&&L-1-x.idx<=30).pop(),ev=A.events.filter(e=>e.dir===D&&e.real&&L-1-e.idx<=40).pop();
@@ -1848,10 +1852,10 @@ function renderGuide(){
   else{const qf=quoteUSD(sym,pl.entry)||1,k=cs(sym),rd=Math.abs(pl.entry-pl.sl),loss=.01*k*rd*qf/div,pct=bal?loss/bal*100:999,margin=.01*k*pl.entry*qf/lev/div,mxRd=bal*.05*div/(.01*k*qf),pip=/JPY/.test(sym)?.01:.0001,fx=cs(sym)===1e5,u=v=>fx?(v/pip).toFixed(1)+' pip':'$'+v.toFixed(2);
     const ok=pct<=5&&margin<=bal*.5,warn=pct>5&&pct<=10&&margin<=bal*.5;R6={loss,pct,margin,mxRd,u,rd};
     add('6 · SL muat di modal (lot 0.01)',ok?true:warn?null:false,`SL ${u(rd)} = rugi ±$${loss.toFixed(2)} (${pct.toFixed(1)}% dari $${bal}) · margin ±$${margin.toFixed(2)} · batas SL untuk risiko 5%: ${u(mxRd)}`+(ok?'':warn?' · agak berat, hanya jika setup A+':' · TERLALU BESAR: lewati'+(cent?'':' atau pakai akun cent')))}
-  /* 7. Pro desk */
-  if(!pc)add('7 · Pro Scalping & Pro Swing searah',null,'Pro Desk belum siap (jalankan Scan / Live, atau tunggu mesin live)');
-  else{const sd=dirOf(sc),wd=sw?sw.dom:0,opp=[sc&&sc.state==='ENTRY'&&sd&&sd!==D,sw&&sw.state==='ENTRY'&&wd&&wd!==D].some(Boolean),agree=(sc&&sd===D)||(sw&&wd===D);
-    add('7 · Pro Scalping & Pro Swing searah',D!==0&&!opp&&!!agree,`Scalping: ${sc?sc.label:'–'} · Swing: ${sw?sw.label:'–'}`+(opp?' · ADA desk yang berlawanan: tahan':''))}
+  /* 7. Pro desk: validasi tambahan. Memblokir HANYA bila ada desk yang berlawanan; bila desk belum menghitung simbol ini, dianggap tidak berlaku */
+  if(!sc&&!sw)add('7 · Pro Scalping & Pro Swing (validasi tambahan)',null,'Desk belum menghitung simbol ini sehingga tidak memblokir. Buka Pro Desk atau jalankan Live untuk validasi tambahan');
+  else{const sd=dirOf(sc),wd=sw?sw.dom:0,opp=[sc&&sc.state==='ENTRY'&&sd&&sd!==D,sw&&sw.state==='ENTRY'&&wd&&wd!==D,sc&&sd&&sd!==D&&sc.state!=='ENTRY'&&false].some(Boolean),agree=(sc&&sd===D)||(sw&&wd===D);
+    add('7 · Pro Scalping & Pro Swing (validasi tambahan)',D===0?null:opp?false:agree?true:null,`Scalping: ${sc?sc.label:'–'} · Swing: ${sw?sw.label:'–'}`+(opp?' · ADA desk yang berlawanan: tahan':agree?'':' · desk netral, tidak memblokir'))}
   /* Audit anti-fake: semua gate engine + data segar, anti-kejar, backtest, governor, direction lock */
   const au=[];const aa=(k,ok,txt)=>au.push({k,ok,txt});
   if(D!==0&&sg.dir===D&&sg.chk)sg.chk.forEach(x=>aa((x.n?x.n+' · ':'')+x.k,!!x.ok,x.txt));
@@ -1864,13 +1868,13 @@ function renderGuide(){
   if(INFO(sym).cls==='metal'&&sg.entry!=null&&sg.dir===D){const lk=lockState(sg);aa('Direction lock (TF atas, logam lain, USD)',lk.pending?null:lk.locked,lk.pending?lk.msg:lk.locked?'Terkunci '+'★'.repeat(lk.stars)+'☆'.repeat(3-lk.stars):lk.msg)}
   const red=au.filter(x=>x.ok===false).length,pend=au.filter(x=>x.ok===null).length,fr=!(D!==0&&sg.dir===D&&sg.chk)?['BELUM DINILAI','']:red===0&&pend<=1?['RENDAH','up']:red<=1?['SEDANG','warn']:['TINGGI','dn'];
   /* keputusan */
-  const bad=S.demo||/demo|cache|stale/i.test(($('#src')&&$('#src').textContent)||''),sOK=st.every(x=>x.ok===true),all=sOK&&red===0,f=st.findIndex(x=>x.ok!==true);
+  const bad=S.demo||/demo|cache|stale/i.test(($('#src')&&$('#src').textContent)||''),na7=st[6].ok===null,tot=na7?6:7,sOK=st.every((x,i)=>x.ok===true||(i===6&&x.ok===null)),all=sOK&&red===0,f=st.findIndex((x,i)=>x.ok!==true&&!(i===6&&x.ok===null));
   let cls='',t='',s='';
-  if(all){cls=D>0?'up':'dn';t=`ENTRY ${nm(D)} SEKARANG · ${pl.src}`;s='7 langkah dan audit anti-fake lolos. Lot 0.01, 1 posisi, pasang SL & TP di bawah. Setelah +1R geser SL ke titik masuk.'}
-  else if(sOK&&red>0){cls='warn';t='TUNGGU · 7/7 lolos tetapi audit anti-fake gagal ('+red+')';s='Gagal: '+au.filter(x=>x.ok===false).map(x=>x.k).join(' · ')+'. Setup ini berisiko fake, jangan entry.'}
+  if(all){cls=D>0?'up':'dn';t=`ENTRY ${nm(D)} SEKARANG · ${pl.src}`;s='Semua langkah dan audit anti-fake lolos. Lot 0.01, 1 posisi, pasang SL & TP di bawah. Setelah +1R geser SL ke titik masuk.'}
+  else if(sOK&&red>0){cls='warn';t='TUNGGU · '+tot+'/'+tot+' lolos tetapi audit anti-fake gagal ('+red+')';s='Gagal: '+au.filter(x=>x.ok===false).map(x=>x.k).join(' · ')+'. Setup ini berisiko fake, jangan entry.'}
   else if(f===0){t='JANGAN TRADE · bias belum jelas';s='D1/4H belum searah atau range. Cek lagi saat candle 4H berikutnya close.'}
   else{cls='warn';const n=st.filter(x=>x.ok===true).length,act=['','Pasang alert di zona; jangan entry sebelum harga masuk.','Harga belum sweep + break nyata: tunggu, jangan dikejar.','Tunggu satu candle reaksi menutup keluar zona atau CHoCH di M5/M1.','Tunggu jam London / New York dan bebas berita.','SL terlalu lebar untuk modal ini: lewati, atau pakai akun cent.','Tunggu desk Pro Scalping / Pro Swing searah.'][f]||'';
-    t=`TUNGGU · ${n}/7 lolos · langkah ${f+1}`;s=act+(f===4&&R6?'':'')}
+    t=`TUNGGU · ${n}/${tot} lolos · langkah ${f+1}`;s=act+(f===4&&R6?'':'')}
   let h='';
   if(bad)h+='<div class="vd dn">DATA DEMO / CACHE<small>Jangan dipakai untuk entry sampai feed live (lihat Network check).</small></div>';
   h+=`<div class="vd ${bad&&all?'warn':cls}">${esc(t)}<small>${esc(s)}</small></div>`;
@@ -2081,10 +2085,11 @@ const gpList=()=>{const l=(S.scan||[]).map(r=>({r,g:gdPick(r)})).filter(x=>x.g);
 const gpTag=g=>` <small class="${g.cat==='AKTIF'?(g.dir>0?'up':'dn'):'warn'}">${g.cat==='AKTIF'?'AKTIF':'POTENSIAL'} ${g.dir>0?'▲':'▼'} ${g.grade}${g.score}${g.corr?' · korelasi':''}</small>`;
 const gpChip=x=>`<button type="button" data-gp="${esc(x.r.sym)}" title="${esc(gpMsg(x.r)+(x.g.corr?' · searah dan berkorelasi dengan '+x.g.lead+' (skor lebih tinggi)':''))}" style="margin:2px 4px 2px 0;padding:3px 8px;border-radius:12px;border:1px solid var(--${x.g.cat==='AKTIF'?(x.g.dir>0?'up':'dn'):'warn'});background:transparent;color:inherit;font-size:12px;opacity:${x.g.corr?.55:1}">${esc(x.r.sym)} ${x.g.dir>0?'▲':'▼'} ${x.g.cat==='AKTIF'?'AKTIF':'POTENSIAL'} · ${x.g.grade}${x.g.score} · ${x.g.lbl}${x.g.corr?' · korelasi':''}</button>`;
 function gpChips(){const l=gpList();return l.length?`<div class="ckh">TICKER LAIN YANG MEMENUHI KRITERIA GUIDE (otomatis)</div><div>${l.slice(0,10).map(gpChip).join('')}</div>`:''}
+function gpWhy(){const h={};(S.scan||[]).forEach(r=>{if(r.err)return;const e=gdEval(r);if(!e.pick){const k=e.why||'lainnya';h[k]=(h[k]||0)+1}});return Object.entries(h).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,v])=>k+' ('+v+')').join(' · ')}
 function gpRender(){
   const el=$('#gpOut');if(!el)return;const l=gpList(),tot=S.scan.filter(r=>!r.err).length,er=S.scan.filter(r=>r.err).length,all=$('#scAll')&&$('#scAll').checked;
   if(!S.scan.length){el.innerHTML='';return}
-  el.innerHTML=`<div class="ckh">GUIDE PICKS · otomatis dari kriteria Entry Guide: searah bias TF atas, zona terverifikasi, harga diskon/premium maksimal sekitar 50% range, belum separuh jalan ke TP1</div>`+(l.length?`<div>${l.map(gpChip).join('')}</div>`:'<div class="hint">Belum ada ticker yang memenuhi kriteria saat ini. Alert juga hanya berbunyi untuk ticker yang lolos.</div>')+`<div class="hint">${l.length} dari ${tot} ticker memenuhi kriteria · AKTIF = sudah di zona dan terverifikasi · POTENSIAL = zona valid, harga mendekati${er?' · '+er+' gagal dimuat':''} · ${all?'Semua hasil scan ditampilkan (mode manual).':'Yang lain disembunyikan; centang "Tampilkan semua hasil" untuk melihatnya.'}</div>`;
+  el.innerHTML=`<div class="ckh">GUIDE PICKS · otomatis dari kriteria Entry Guide: searah bias TF atas, zona terverifikasi, harga diskon/premium maksimal sekitar 50% range, belum separuh jalan ke TP1</div>`+(l.length?`<div>${l.map(gpChip).join('')}</div>`:'<div class="hint">Belum ada ticker yang memenuhi kriteria saat ini. Alert juga hanya berbunyi untuk ticker yang lolos.</div>')+`<div class="hint">Penghambat terbanyak pada ticker yang tidak lolos: ${esc(gpWhy())||'–'}</div><div class="hint">${l.length} dari ${tot} ticker memenuhi kriteria · AKTIF = sudah di zona dan terverifikasi · POTENSIAL = zona valid, harga mendekati${er?' · '+er+' gagal dimuat':''} · ${all?'Semua hasil scan ditampilkan (mode manual).':'Yang lain disembunyikan; centang "Tampilkan semua hasil" untuk melihatnya.'}</div>`;
 }
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-gp]');if(!b)return;$('#sym').value=b.dataset.gp;$('#tf').value=$('#scStyle').value;S.mode='live';S.lastKey=null;S.offset=0;setTab('chart');load()});
 {const a=$('#scAll');if(a){a.checked=store('scAll')==='1';a.addEventListener('change',()=>{store('scAll',a.checked?'1':'0');try{renderScan()}catch(e){}})}}
