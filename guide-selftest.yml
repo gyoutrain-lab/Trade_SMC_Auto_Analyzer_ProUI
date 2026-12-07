@@ -1,0 +1,25 @@
+name: Guide Selftest
+# Menjalankan tes aturan Guide setiap ada perubahan index.html, supaya aturan tidak rusak tanpa diketahui.
+on:
+  push:
+    paths:
+      - 'index.html'
+      - 'guide-selftest.js'
+  pull_request:
+    paths:
+      - 'index.html'
+      - 'guide-selftest.js'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - run: node guide-selftest.js
