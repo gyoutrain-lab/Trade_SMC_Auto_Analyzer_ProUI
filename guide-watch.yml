@@ -1,0 +1,40 @@
+name: Guide Watch (push ke HP)
+# Menjalankan aplikasi di browser headless tiap ~10 menit; alert Guide Picks dikirim lewat ntfy.
+# Butuh secret NTFY_TOPIC (Settings > Secrets and variables > Actions). Opsional: TD_KEY (Twelve Data).
+# Jangan isi topik ntfy yang sama di halaman web bila runner ini aktif, agar tidak ada push ganda.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: guide-watch
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Restore daftar alert terkirim
+        uses: actions/cache/restore@v4
+        with:
+          path: .gp-sent.json
+          key: gp-sent-${{ github.run_id }}
+          restore-keys: gp-sent-
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - run: node guide-watch.js
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          TD_KEY: ${{ secrets.TD_KEY }}
+          RUN_MIN: '6'
+      - name: Simpan daftar alert terkirim
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .gp-sent.json
+          key: gp-sent-${{ github.run_id }}
