@@ -1,6 +1,6 @@
-/* SMC Auto Analyzer - service worker (r36)
+/* SMC Auto Analyzer - service worker (r37)
    Naikkan VERSION setiap deploy supaya cache lama dibuang dan index.html baru langsung dipakai. */
-const VERSION = 'smc-r36-guide-score';
+const VERSION = 'smc-r37-guide-score';
 const SHELL = ['./', 'index.html', 'manifest.json', 'favicon.ico', 'favicon-32.png', 'favicon-64.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
