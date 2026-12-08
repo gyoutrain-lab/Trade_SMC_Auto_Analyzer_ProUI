@@ -376,13 +376,13 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 </head>
 <body>
 <header>
-  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r37 · Pro UI · Tiingo · Entry Guide · Guide Score</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
+  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r38 · Realistic gates · Pro UI · Entry Guide · Funnel</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
   <input id="key" type="password" placeholder="Optional: Twelve Data key (backup only; every symbol runs keyless)" title="Stored only in this browser"><button id="testKey">Test key</button><input id="tik" type="password" autocomplete="off" placeholder="Optional: Tiingo key (cadangan screener jika Twelve Data habis)" title="Tersimpan hanya di browser ini. Daftar gratis: tiingo.com, lalu Account, API, Token (tiingo.com/account/api/token)"><button id="testTik" title="Uji key Tiingo dan cakupan data: FX, emas, crypto, saham (memakai sekitar 4 request dari jatah 50 per jam)">Test Tiingo</button><button id="netChk">Network check</button><select id="dsrc" class="adv" title="Where candles come from"><option value="auto">Source: Smart (MT5 Bridge if set, Twelve Data for FX/stocks if key, Tiingo when Twelve Data runs out, Binance for gold/crypto)</option><option value="td">Source: Twelve Data first (uses credits)</option><option value="ti">Source: Tiingo first (gratis, 50 request/jam)</option><option value="mt5">Source: MT5 Bridge only (EA lokal, tanpa fallback)</option><option value="free">Source: free feeds only</option></select><input id="kfp" class="adv" type="text" placeholder="Optional: feed Worker URL (Kraken/Yahoo relay)" title="Your own Cloudflare Worker, see feed-proxy.js" style="width:210px"><input id="tdp" type="text" placeholder="Optional: proxy URL (if Twelve Data is blocked)" title="Your own Cloudflare Worker URL; leave empty normally" style="width:190px"><input id="tip" type="text" placeholder="Optional: proxy URL (if Tiingo is blocked)" title="Hanya jika browser memblokir api.tiingo.com (CORS/ISP). Worker Anda harus meneruskan path dan query ke https://api.tiingo.com. Kosongkan normalnya." style="width:190px">
   <input id="sym" type="text" value="XAU/USD" list="symlist" title="Twelve Data symbol">
   <datalist id="symlist"><option>XAU/USD<option>XAG/USD<option>EUR/USD<option>GBP/USD<option>USD/JPY<option>AUD/USD<option>SPY<option>QQQ<option>GLD<option>AAPL<option>NVDA<option>BTC/USD<option>ETH/USD<option>GBP/JPY<option>EUR/JPY<option>USD/CAD<option>IWM<option>MSFT<option>TSLA</datalist>
   <select id="tf"><option value="1s">1s Tick</option><option value="5s">5s Tick</option><option value="15s">15s Tick</option><option value="30s">30s Tick</option><option value="1m">1m Scalp</option><option value="5m">5m Scalp</option><option value="15m">15m Intraday</option><option value="1h" selected>1h Day</option><option value="4h">4h Swing</option><option value="1d">1D Position</option></select>
   <label class="chk">Swing <input id="swl" type="number" min="2" max="15" value="5"></label>
-  <button class="primary" id="go">Analyze</button><button type="button" id="proBtnS" data-pro-open="scalp" title="Rekomendasi detail Pro Scalping per timeframe: bullish/bearish, angka, durasi candle">📋 Pro Scalping</button><button type="button" id="proBtnW" data-pro-open="swing" title="Rekomendasi detail Pro Swing per timeframe: bullish/bearish, angka, durasi candle">📋 Pro Swing</button><label class="chk"><input type="checkbox" id="sniper" checked> Sniper (grade A only)</label><label class="chk"><input type="checkbox" id="vonly" checked> Verified only (anti-fake)</label><button id="bt">Backtest</button><label class="chk"><input type="checkbox" id="tfp" checked> Auto TF profile</label><label class="chk">CRT TF <select id="crt"><option value="auto">Auto</option><option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option><option value="4h">4h</option><option value="1d">1d</option><option value="1w">1w</option></select></label>
+  <button class="primary" id="go">Analyze</button><button type="button" id="proBtnS" data-pro-open="scalp" title="Rekomendasi detail Pro Scalping per timeframe: bullish/bearish, angka, durasi candle">📋 Pro Scalping</button><button type="button" id="proBtnW" data-pro-open="swing" title="Rekomendasi detail Pro Swing per timeframe: bullish/bearish, angka, durasi candle">📋 Pro Swing</button><label class="chk"><input type="checkbox" id="sniper"> Sniper (grade A only)</label><label class="chk"><input type="checkbox" id="vonly" checked> Verified only (anti-fake)</label><button id="bt">Backtest</button><label class="chk"><input type="checkbox" id="tfp" checked> Auto TF profile</label><label class="chk">CRT TF <select id="crt"><option value="auto">Auto</option><option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option><option value="4h">4h</option><option value="1d">1d</option><option value="1w">1w</option></select></label>
   <label class="chk"><input type="checkbox" id="auto" checked> Auto-refresh 60s</label>
   <label class="chk"><input type="checkbox" id="alerts"> Alerts</label>
   <label class="chk"><span class="badge">Load CSV</span><input id="csv" type="file" accept=".csv,.txt" hidden></label>
@@ -1052,6 +1052,8 @@ function findSwings(c,n){
 /* r13 · FVG TEMPLATE (dari video GVG): kelas candle ke-3 menentukan jenis FVG.
    FV = C3 close di dalam WICK C2 (Bullish/Bearish FVG, entry di 50% / CE) · BA = C3 close di luar high/low C2 (Breakaway gap, momentum, jangan tunggu CE dalam)
    IF = C3 close di dalam BODY C2 (FVG lemah, bila nanti close menembus sisi jauh FVG maka menjadi IFVG = zona berbalik arah) */
+/* r38 REALISTIC: ambang 'break nyata'. Lama: rv>=1.3 / lrv>=1.2 / body>=.6 / cb>=.1 (hampir tidak pernah lolos di FX tanpa volume asli, karena rv dari range candle sudah berkorelasi dengan body). Kembalikan ke nilai lama bila ingin lebih ketat. */
+const RB={rv:1.15,lrv:1.1,body:.5,cb:.05};
 const fvgCls=(q,c3,d)=>{const bt=Math.max(q.o,q.c),bb=Math.min(q.o,q.c);return d>0?(c3.c>q.h?'BA':c3.c>bt?'FV':'IF'):(c3.c<q.l?'BA':c3.c<bb?'FV':'IF')};
 function analyze(c,n){
   const L=c.length,atr=calcATR(c),swings=findSwings(c,n),G=gapInfo(c);
@@ -1142,13 +1144,13 @@ function vstruct(c,A){
   const L=c.length,GV=gapInfo(c),real=c.some(x=>x.v>0),w=c.map(k=>real?k.v:Math.max(k.h-k.l,1e-9)),rv=[];let sm=0;
   for(let i=0;i<L;i++){const n=Math.min(i,20);rv[i]=n>=5?w[i]/((sm/n)||1):1;sm+=w[i];if(i>=20)sm-=w[i-20]}
   A.events.forEach(e=>{let m=0,n=0;for(let j=e.from;j<=e.idx;j++){m+=rv[j];n++}
-    e.rv=rv[e.idx];e.lrv=m/n;e.body=Math.abs(c[e.idx].c-c[e.idx].o)/A.atr[e.idx];e.ok=(e.rv>=1.3||e.lrv>=1.2)&&e.body>=.6;
+    e.rv=rv[e.idx];e.lrv=m/n;e.body=Math.abs(c[e.idx].c-c[e.idx].o)/A.atr[e.idx];e.ok=(e.rv>=RB.rv||e.lrv>=RB.lrv)&&e.body>=RB.body;
     e.cb=(c[e.idx].c-e.level)*e.dir/A.atr[e.idx];
     const nx=c[e.idx+1];e.fake=!!nx&&(e.dir>0?nx.c<e.level:nx.c>e.level);
     {const end=Math.min(e.idx+5,L-1),st0=end-20;let pth=0;
       if(st0>=0){for(let j=st0+1;j<=end;j++)pth+=Math.abs((c[j].c+GV.off[j])-(c[j-1].c+GV.off[j-1]));e.er=pth?Math.abs((c[end].c+GV.off[end])-(c[st0].c+GV.off[st0]))/pth:0}else e.er=1;
       e.chop=e.er<.15}
-    e.real=e.ok&&!e.fake&&e.cb>=.1&&!e.chop&&!e.gap}); /* r16: break akibat gap pembukaan bukan displacement */
+    e.real=e.ok&&!e.fake&&e.cb>=RB.cb&&!e.chop&&!e.gap}); /* r16: break akibat gap pembukaan bukan displacement */
   const z=[];A.swings.forEach(x=>{const p=z[z.length-1];if(p&&p.type===x.type){if(x.type==='H'?x.price>p.price:x.price<p.price)z[z.length-1]=x}else z.push(x)});
   if(z.length&&z[z.length-1].i<L-1)z.push({i:L-1,price:c[L-1].c,type:z[z.length-1].type==='H'?'L':'H',live:true});
   const legs=[];
@@ -1189,7 +1191,7 @@ function lockState(sg){
   const us=m.usd==null?'na':m.usd===d?'against':m.usd===0?'neutral':'ok';
   const g=[{k:`Higher TF trend (${m.h2tf})`,s:st(m.h2),txt:`${tnm(m.h2)}`},{k:`${m.other} trend (same TF)`,s:st(m.ot),txt:`${tnm(m.ot)}`},{k:'USD proxy (UUP, inverse)',s:us,txt:`UUP ${tnm(m.usd)}${us==='against'?': dollar strength fights this trade':''}`}];
   const stars=g.filter(x=>x.s==='ok').length,ag=g.find(x=>x.s==='against');
-  return{locked:g[0].s==='ok'&&!ag,pending:false,stars,gates:g,msg:ag?ag.k+' is against this trade: the direction may be fake':g[0].s!=='ok'?'Higher-timeframe trend is not clearly '+(d>0?'bullish':'bearish'):''};
+  const ags=g.slice(1).filter(x=>x.s==='against').length;return{locked:g[0].s==='ok'&&ags<2,pending:false,stars,gates:g,msg:ag?ag.k+' is against this trade: the direction may be fake':g[0].s!=='ok'?'Higher-timeframe trend is not clearly '+(d>0?'bullish':'bearish'):''};
 }
 function renderMx(){
   const el=$('#mxOut');if(!el)return;
@@ -1408,7 +1410,7 @@ const BC={1:'#f5b942',2:'#b388ff',3:'#4f8cff',4:'#26c6da',5:'#66bb6a',6:'#ffffff
 function badge(x,y,n,col){ctx.save();ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,7.5,0,6.2832);ctx.fill();ctx.fillStyle='#0b0f17';ctx.font='bold 10px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';CanvasRenderingContext2D.prototype.fillText.call(ctx,n,x,y+.5);ctx.restore()}
 const stats=a=>{const n=a.length,w=a.filter(x=>x>0).length,m=n?a.reduce((p,x)=>p+x,0)/n:0,gp=a.filter(x=>x>0).reduce((p,x)=>p+x,0),gl=-a.filter(x=>x<=0).reduce((p,x)=>p+x,0),p=n?w/n:0,z=1.96;let eq=0,pk=0,dd=0;a.forEach(x=>{eq+=x;pk=Math.max(pk,eq);dd=Math.max(dd,pk-eq)});
   return{n,w,m,pf:gl?gp/gl:(gp?99:0),dd,lo:n?(p+z*z/(2*n)-z*Math.sqrt((p*(1-p)+z*z/(4*n))/n))/(1+z*z/n):0}};
-function edgeStat(){const b=S.btc&&S.btc[S.btKey];if(!b)return null;const x=b.V;if(x.n<8)return{s:'small',n:x.n,m:x.m,pf:x.pf,w:x.w};return x.m>0&&x.pf>=1.1?{s:'ok',n:x.n,m:x.m,pf:x.pf,w:x.w}:{s:'bad',n:x.n,m:x.m,pf:x.pf,w:x.w}}
+function edgeStat(){const b=S.btc&&S.btc[S.btKey];if(!b)return null;const x=b.V;if(x.n<20)return{s:'small',n:x.n,m:x.m,pf:x.pf,w:x.w};return x.m>0&&x.pf>=1.1?{s:'ok',n:x.n,m:x.m,pf:x.pf,w:x.w}:{s:'bad',n:x.n,m:x.m,pf:x.pf,w:x.w}}
 function verdict(sg){
   if(sg.entry==null)return sg.watch?{c:'warn',t:'WATCH · NOT VERIFIED',s:'A candidate zone exists but fails: '+sg.failed+'. Do not trade it.'}:{c:'',t:'NO ENTRY',s:'Nothing valid to enter right now'};
   if(!tierOK(sg))return{c:'warn',t:'UNVERIFIED SETUP',s:'Fails: '+sg.failed+'. Treat as a possible fake.'};
@@ -1506,8 +1508,8 @@ function buildSignal(c,A,htfTrend,px,opt){
       const step=c[1].t-c[0].t,swing=step>=144e5,ts=opt.bt?c[L-1].t+step:Date.now(),np=nyParts(ts);
       const sessOK=swing||(np.d!=='Sat'&&np.d!=='Sun'&&np.h>=2&&np.h<(np.d==='Fri'?10:11.5));
       chk.push({k:'Metal session',ok:sessOK,txt:swing?'Swing timeframe: session window not required':sessOK?'London / New York window: liquid, tighter spread':'Outside the London–NY window (Asia, late day, Friday afternoon, weekend): wide spread and fake moves'});
-      const hist=A.atr.slice(-100).slice().sort((x,y)=>x-y),med=hist[hist.length>>1]||a,ratio=a/med,spike=(c[L-1].h-c[L-1].l)/a,volOK=ratio>=.6&&ratio<=1.8&&spike<=3;
-      chk.push({k:'Volatility regime',ok:volOK,txt:`ATR ${ratio.toFixed(1)}x its 100-bar median, last candle ${spike.toFixed(1)} ATR`+(volOK?'':(ratio>1.8||spike>3)?': news-style spike, wait for it to settle':': too quiet, noise hunts the stop')});
+      const hist=A.atr.slice(-100).slice().sort((x,y)=>x-y),med=hist[hist.length>>1]||a,ratio=a/med,spike=(c[L-1].h-c[L-1].l)/a,volOK=ratio>=.5&&ratio<=2.2&&spike<=3;
+      chk.push({k:'Volatility regime',ok:volOK,txt:`ATR ${ratio.toFixed(1)}x its 100-bar median, last candle ${spike.toFixed(1)} ATR`+(volOK?'':(ratio>2.2||spike>3)?': news-style spike, wait for it to settle':': too quiet, noise hunts the stop')});
       const n30=Math.min(30,L-1),net=Math.abs(c[L-1].c-c[L-1-n30].c);let path=0;for(let i=L-n30;i<L;i++)path+=Math.abs(c[i].c-c[i-1].c);
       const er=path?net/path:0,flips=A.events.filter(e=>e.type==='CHoCH'&&e.idx>L-60).length,chopOK=er>=CH_ER&&flips<=CH_FL;
       chk.push({k:'Chop filter',ok:chopOK,txt:`Efficiency ${er.toFixed(2)} (needs ≥${CH_ER}), ${flips} CHoCH flips in 60 bars (max ${CH_FL})`+(chopOK?'':': choppy, the direction keeps flipping')});
@@ -1527,7 +1529,7 @@ function buildSignal(c,A,htfTrend,px,opt){
     out.grade=pick.score>=7&&htfTrend===d&&out.rr>=2&&out.cr<=.1&&pocOK&&(!metal||amOK)?'A':pick.score>=6?'B':'C';
     {const HARD=['HTF bias','Real structure shift','Order block','Costs & R:R','Candle movement','News blackout','Margin survival'];
      chk.forEach(x=>{x.h=HARD.indexOf(x.k)>=0});out.hardOK=chk.every(x=>!x.h||x.ok);out.softList=chk.filter(x=>!x.h&&!x.ok).map(x=>x.k);out.softBad=out.softList.length;
-     out.tier=out.verified?'A':(out.hardOK&&out.softBad<=2&&(!metal||out.grade!=='C'))?'B':''}
+     out.tier=out.verified?'A':(out.hardOK&&out.softBad<=(metal?3:2)&&(!metal||out.grade!=='C'))?'B':''}
     if(out.cr>.15){out.status='NO TRADE';out.sub='Spread+slippage is '+Math.round(out.cr*100)+'% of the stop distance: costs would eat the edge';out.entry=null}
     else if(metal&&(c[1].t-c[0].t)<9e5&&!(K&&!K.pend&&K.dir===out.dir)){out.status='NO TRADE';out.sub='Gold/Silver: below 15m the spread and noise burn small stops. Use 15m or higher';out.entry=null}
     else if(!opt.bt&&M&&moveBlock(M,d,K)){out.status='NO TRADE';out.sub='Candle movement ('+M.tf+'): '+moveBlock(M,d,K);out.entry=null;out.watch=true;out.failed='Candle movement'}
@@ -2377,10 +2379,11 @@ function walk(c,from,d,sl,tp,entry,risk,slOnlyFirst){
   return null;
 }
 async function runBT(c,n,tf,sym,abort){
-  const K={'5m':12,'15m':16,'1h':4,'4h':6,'1d':5}[tf]||4,R={A:[],B:[],C:[],V:[],VC:[],TB:[]};let i=150,cnt=0;
+  const K={'5m':12,'15m':16,'1h':4,'4h':6,'1d':5}[tf]||4,R={A:[],B:[],C:[],V:[],VC:[],TB:[],F:{n:0,cand:0,ver:0,tb:0,fill:0,fail:{},first:{}}};let i=150,cnt=0;
   while(i<c.length-3){
     if(++cnt%10===0){await sleep(0);if(abort&&abort())return null}
     const sub=c.slice(0,i+1),A=analyze(sub,n),hb=agg(sub,K),h=hb.length>=30?analyze(hb,n).trend:null,sg=buildSignal(sub,A,h,undefined,{bt:true,sym});
+    R.F.n++;if(sg.chk){R.F.cand++;if(sg.verified)R.F.ver++;else if(sg.tier==='B')R.F.tb++;sg.chk.forEach(x=>{if(!x.ok)R.F.fail[x.k]=(R.F.fail[x.k]||0)+1});if(!sg.verified&&sg.failed)R.F.first[sg.failed]=(R.F.first[sg.failed]||0)+1}
     if(sg.entry==null){i+=2;continue}
     const d=sg.dir,risk=Math.abs(sg.entry-sg.sl),ob=sg.ob;let f=-1;
     for(let j=i+1;j<Math.min(c.length,i+41);j++){
@@ -2389,6 +2392,7 @@ async function runBT(c,n,tf,sym,abort){
       if(d>0?c[j].h>=sg.tp1:c[j].l<=sg.tp1)break;
     }
     if(f<0){i+=3;continue}
+    R.F.fill++;
     const w=walk(c,f,d,sg.sl,sg.tp1,sg.entry,risk,true);
     if(!w)break;
     const r=w.r-sg.cr;R[sg.grade].push(r);
@@ -2418,8 +2422,12 @@ async function backtest(){
   const row=(g,a)=>{const x=stats(a);if(!x.n)return`<tr style="cursor:default"><td>${g}</td><td>0</td><td colspan="4">–</td></tr>`;return`<tr style="cursor:default"><td>${g}</td><td>${x.n}</td><td>${Math.round(x.w/x.n*100)}% <span class="warn">(≥${Math.round(x.lo*100)}%)</span></td><td class="${x.m>=0?'up':'dn'}">${x.m.toFixed(2)}R</td><td>${x.pf.toFixed(2)}</td><td>${x.dd.toFixed(1)}R</td></tr>`};
   const all=[...R.A,...R.B,...R.C],sp=INFO(S.sym,c[c.length-1].c).spr;
   $('#btOut').innerHTML=(S.demo?'<div class="hint"><b class="warn">DEMO data: this replay is not a real market.</b></div>':'')+`<table><thead><tr><th>Setup</th><th>Trades</th><th>Win (95% low)</th><th>Net exp.</th><th>PF</th><th>Max DD</th></tr></thead><tbody>${row('Grade A',R.A)}${row('Grade B',R.B)}${row('Grade C',R.C)}${row('All',all)}${row('A+ Verified · limit',R.V)}${row('Tier B · gate keras lolos',R.TB||[])}${row('A+ Verified · confirmed',R.VC)}</tbody></table><div class="hint">${R.V.length<30?'<b class="warn">Under 30 verified trades: not statistically meaningful.</b> ':''}Net of spread+slippage (assumed spread ${fmt(sp)}, ×1.2). Replay sees only data up to each bar (no look-ahead). Limit fill at the zone; plan cancelled if price closes through the OB or hits TP1 before filling; SL is checked before TP inside a bar and TP is not credited on the fill bar; exit at TP1, no partials or trailing. "Confirmed" waits for a rejection candle and enters at its close. HTF bias is approximated from aggregated bars.${INFO(S.sym).cls==='metal'?' Metals: session (by candle time), volatility, chop, trend and value gates are replayed; the cross-asset direction lock, news and margin checks cannot be replayed.':''} Past replay does not guarantee future results; test several symbols and timeframes.</div>`;
+  try{$('#btOut').insertAdjacentHTML('beforeend',btFunnel(R.F,c.length))}catch(e){}
   renderPanel();
 }
+/* r38 FUNNEL: tunjukkan di gate mana setup SMC paling sering gugur pada data chart ini (replay, tanpa gate live: berita/margin/sniper) */
+function btFunnel(F,len){if(!F||!F.n)return'';const pc=v=>F.cand?Math.round(v/F.cand*100)+'%':'–',top=Object.entries(F.fail).sort((a,b)=>b[1]-a[1]).slice(0,6),fs=Object.entries(F.first).sort((a,b)=>b[1]-a[1]).slice(0,3);
+  return`<div class="ckh">FUNNEL · di mana setup gugur (${len} candle, ${F.n} titik dievaluasi)</div><div class="kv"><div>Kandidat zona (skor ≥5)</div><div>${F.cand}</div><div>Lolos semua gate (Tier A)</div><div>${F.ver} (${pc(F.ver)})</div><div>Tier B (gate keras lolos)</div><div>${F.tb} (${pc(F.tb)})</div><div>Order terisi di replay</div><div>${F.fill}</div></div>`+(top.length?`<div class="hint">Gate yang paling sering gagal pada kandidat: ${top.map(([k,v])=>esc(k)+' '+pc(v)).join(' · ')}. Gate yang gagal di >70% kandidat adalah penyebab utama "tidak pernah ada entry" di pasangan/TF ini.</div>`:'')+(fs.length?`<div class="hint">Gate pertama yang menggugurkan: ${fs.map(([k,v])=>esc(k)+' ('+v+')').join(' · ')}</div>`:'')}
 $('#bt').addEventListener('click',backtest);
 /* ===== EVENTS ===== */
 function keyFp(){const k=TDK();let h=0;for(const ch of k)h=(h*31+ch.charCodeAt(0))|0;return k?String(h):''}
@@ -2930,8 +2938,8 @@ const TFP={
  '5s':{name:'Tick timing · CRT-gated',n:6,view:80,win:24,er:.28,spk:3.2,vlo:.45,vhi:2.4,age:90,chopCRT:1,tick:1,settle:5,lay:{VP:0,PD:0}},
  '15s':{name:'Tick timing · CRT-gated',n:5,view:80,win:20,er:.26,spk:3.3,vlo:.45,vhi:2.3,age:90,chopCRT:1,tick:1,settle:4,lay:{VP:0,PD:0}},
  '30s':{name:'Tick timing · CRT-gated',n:5,view:90,win:16,er:.25,spk:3.3,vlo:.45,vhi:2.3,age:100,chopCRT:1,tick:1,settle:4,lay:{VP:0,PD:0}},
- '1m':{name:'Scalp timing · CRT-gated',n:5,view:90,win:20,er:.24,spk:3.4,vlo:.5,vhi:2.2,age:100,chopCRT:1,settle:3,lay:{VP:0}},
- '5m':{name:'Intraday scalp',n:5,view:110,win:20,er:.22,spk:3.5,vlo:.5,vhi:2,age:120,chopCRT:1,settle:2,lay:{}},
+ '1m':{name:'Scalp timing · CRT-gated',n:5,view:90,win:20,er:.20,spk:3.4,vlo:.5,vhi:2.2,age:100,chopCRT:1,settle:3,lay:{VP:0}},
+ '5m':{name:'Intraday scalp',n:5,view:110,win:20,er:.19,spk:3.5,vlo:.5,vhi:2,age:120,chopCRT:1,settle:2,lay:{}},
  def:{name:'Standard',n:5,view:120,win:30,er:.2,spk:4,vlo:.4,vhi:2.5,age:150,chopCRT:0,settle:1,lay:{}}};
 const tfKey=c=>{const st=c[1].t-c[0].t;return Object.keys(TFMS).find(k=>TFMS[k]===st)||''};
 function moveFor(c,A,opt){opt=opt||{};if(!c||c.length<70||!A)return null;
