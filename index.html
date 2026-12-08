@@ -804,6 +804,36 @@ async function tdChain(sym,tf,force,abort,o){if(TFMS[tf]<6e4)return tkData(sym,t
     if(!TDK()||DS()!=='auto')throw e;KF.err=e&&e.message}
   return tdApi(sym,tf,force,abort,false)}
 const TDX={cool:0};
+/* ===== r17 · PENYARING CANDLE ANOMALI (feed rusak / bad print) =====
+   Kasus nyata: EUR/JPY 5m punya deret ±9 candle di 171.9 dan satu candle di 173.5 padahal harga ada di 175.7-175.9 (tanpa gap sesi).
+   Satu candle rusak sudah cukup membuat FVG/OB palsu raksasa, Bollinger melebar vertikal 20 candle dan skala-Y gepeng.
+   Aturan: candle dianggap rusak bila closenya menyimpang > max(12x median range, 0.4% harga) dari median 25 candle SEBELUM dan SESUDAH-nya,
+   sementara kedua median itu saling dekat (harga kembali ke level yang sama, jadi bukan pergeseran level yang nyata). Pergeseran level / gap sesi TIDAK disentuh.
+   Candle rusak diganti doji datar di level rujukan (volume 0, ditandai fx dan digambar abu-abu); wick tak masuk akal dipangkas. 3 candle terakhir (live) tidak disentuh. */
+function cleanBars(d,sym,tf){
+  try{
+    if(!d||!d.length||d.length<60)return d;
+    const L=d.length,key=L+'|'+d[L-1].t;if(d._ck===key)return d;
+    const W=25,med=a=>{const s=a.slice().sort((x,y)=>x-y);return s[s.length>>1]};
+    const mr=med(d.slice(-200).map(x=>x.h-x.l));let nb=0,nw=0;const fix=[];
+    for(let i=0;i<L-3;i++){
+      const k=d[i];if(k.fx)continue;
+      const lw=d.slice(Math.max(0,i-W),i).filter(x=>!x.fx).map(x=>x.c),rw=d.slice(i+1,i+1+W).filter(x=>!x.fx).map(x=>x.c);
+      if(lw.length<10||rw.length<10)continue;
+      const a=med(lw),b=med(rw),thr=Math.max(12*mr,.004*k.c);
+      if(Math.abs(k.c-a)>thr&&Math.abs(k.c-b)>thr&&Math.abs(a-b)<thr*2)fix.push([i,(a+b)/2]);
+      else{const bt=Math.max(k.o,k.c),bb=Math.min(k.o,k.c),r=(a+b)/2;let ch=false;
+        if(k.h-bt>thr&&k.h-r>thr){k.h=bt+mr;ch=true}
+        if(bb-k.l>thr&&r-k.l>thr){k.l=bb-mr;ch=true}
+        if(ch)nw++}
+    }
+    fix.forEach(([i,r])=>{const k=d[i];k.o=k.h=k.l=k.c=r;k.v=0;k.fx=1;nb++});
+    d._ck=L+'|'+d[L-1].t;d.fixed=nb+nw;
+    if(nb+nw>0){const lk=sym+'|'+tf+'|'+(nb+nw);cleanBars._lg=cleanBars._lg||{};if(!cleanBars._lg[lk]){cleanBars._lg[lk]=1;try{log(sym+' '+tf+': '+nb+' candle + '+nw+' wick anomali diperbaiki (harga menyimpang jauh dari candle sekitarnya, kemungkinan data rusak dari feed). Sumber: '+(d.src||'?')+'. Candle yang diperbaiki berwarna abu-abu.')}catch(e){}}}
+  }catch(e){}
+  return d;
+}
+{const w=f=>async function(){const r=await f.apply(this,arguments);return cleanBars(r,arguments[0],arguments[1])};td=w(td);kfTd=w(kfTd);tdApi=w(tdApi);tiApi=w(tiApi);mtTd=w(mtTd);bnTd=w(bnTd)}
 async function tdApi(sym,tf,force,abort,strict){
   const k=sym+'|'+tf;let c=cache.get(k);if(!c){c=loadPers(k);if(c)cache.set(k,c)}
   if(c&&!force&&fresh(sym,tf,c))return c.d;
@@ -981,10 +1011,27 @@ function parseCSV(txt){
 }
 
 /* ===== SMC ENGINE ===== */
+/* ===== r16 · GAP SESI (overnight / weekend) =====
+   Celah antar sesi bukan pergerakan harga di dalam sesi. Tanpa penanganan khusus celah itu: (1) jadi FVG raksasa yang tak pernah terisi,
+   (2) mengembungkan ATR selama 14 candle, (3) membuat Bollinger melebar vertikal selama 20 candle, (4) memipihkan skala-Y seluruh chart,
+   (5) merusak ER, volume profile dan range Premium/Discount.
+   gapInfo(c): at[i]=1 bila candle i dibuka setelah jeda > 2.5x langkah TF (hanya TF 1m sampai di bawah 1d);
+   off[i]=jumlah loncatan antara candle i dan candle terakhir (harga sebanding lintas sesi = c.c+off[i]-off[j]);
+   lb/lj=indeks dan besar loncatan gap BESAR terakhir (> 10x median range candle). */
+const _gapC=new WeakMap();
+function gapInfo(c){
+  const L=c.length,key=L?c[0].t+'|'+c[L-1].t+'|'+L:'';let z=_gapC.get(c);if(z&&z.key===key)return z;
+  const at=new Uint8Array(L),off=new Float64Array(L),idx=[];let step=0,rg=0,lb=-1,lj=0;
+  if(L>8){const d=[],r=[];for(let i=Math.max(1,L-200);i<L;i++){d.push(c[i].t-c[i-1].t);r.push(c[i].h-c[i].l)}d.sort((a,b)=>a-b);r.sort((a,b)=>a-b);step=d[d.length>>1];rg=r[r.length>>1]}
+  if(step>=6e4&&step<864e5-1){for(let i=1;i<L;i++)if(c[i].t-c[i-1].t>step*2.5){at[i]=1;idx.push(i)}}
+  let acc=0;for(let i=L-1;i>=0;i--){off[i]=acc;if(at[i])acc+=c[i].o-c[i-1].c}
+  for(const i of idx){const j=c[i].o-c[i-1].c;if(rg>0&&Math.abs(j)>rg*10){lb=i;lj=j}}
+  z={key,at,off,idx,step,lb,lj};_gapC.set(c,z);return z;
+}
 function calcATR(c,p=14){
-  const a=[];let pv=0;
+  const a=[],G=gapInfo(c);let pv=0;
   for(let i=0;i<c.length;i++){
-    const tr=i?Math.max(c[i].h-c[i].l,Math.abs(c[i].h-c[i-1].c),Math.abs(c[i].l-c[i-1].c)):c[i].h-c[i].l;
+    const tr=i?(G.at[i]?c[i].h-c[i].l:Math.max(c[i].h-c[i].l,Math.abs(c[i].h-c[i-1].c),Math.abs(c[i].l-c[i-1].c))):c[i].h-c[i].l;
     pv=i?(i<p?(pv*i+tr)/(i+1):(pv*(p-1)+tr)/p):tr;a[i]=pv;
   }
   return a;
@@ -1007,7 +1054,7 @@ function findSwings(c,n){
    IF = C3 close di dalam BODY C2 (FVG lemah, bila nanti close menembus sisi jauh FVG maka menjadi IFVG = zona berbalik arah) */
 const fvgCls=(q,c3,d)=>{const bt=Math.max(q.o,q.c),bb=Math.min(q.o,q.c);return d>0?(c3.c>q.h?'BA':c3.c>bt?'FV':'IF'):(c3.c<q.l?'BA':c3.c<bb?'FV':'IF')};
 function analyze(c,n){
-  const L=c.length,atr=calcATR(c),swings=findSwings(c,n);
+  const L=c.length,atr=calcATR(c),swings=findSwings(c,n),G=gapInfo(c);
   const A={atr,swings,events:[],obs:[],fvgs:[],eq:[],sweeps:[],trend:0},by={};
   swings.forEach(s=>(by[s.conf]=by[s.conf]||[]).push(s));
   let lastH=null,lastL=null,trend=0;
@@ -1025,11 +1072,12 @@ function analyze(c,n){
       A.obs.push({dir:-1,idx:m,top:c[m].h,bot:c[m].l,created:t,mit:null,src:type,evi:A.events.length-1});
     }
   }
-  A.trend=trend;
+  A.trend=trend;A.events.forEach(e=>{if(G.at[e.idx])e.gap=1});
   A.obs.forEach(o=>{for(let k=o.created+1;k<L;k++){
     if(o.dir===1&&c[k].c<o.bot){o.mit=k;break}
     if(o.dir===-1&&c[k].c>o.top){o.mit=k;break}}});
   for(let i=2;i<L;i++){
+    if(G.at[i]||G.at[i-1])continue; /* r16: celah sesi bukan FVG */
     const min=atr[i]*.1;
     if(c[i].l-c[i-2].h>min)A.fvgs.push({dir:1,idx:i-1,top:c[i].l,bot:c[i-2].h,created:i,filled:null,cls:fvgCls(c[i-1],c[i],1),ce:(c[i].l+c[i-2].h)/2});
     else if(c[i-2].l-c[i].h>min)A.fvgs.push({dir:-1,idx:i-1,top:c[i-2].l,bot:c[i].h,created:i,filled:null,cls:fvgCls(c[i-1],c[i],-1),ce:(c[i-2].l+c[i].h)/2});
@@ -1081,7 +1129,7 @@ function analyze(c,n){
   const sh=[...conf].reverse().find(s=>s.type==='H'),sl=[...conf].reverse().find(s=>s.type==='L');
   let hi,lo;
   if(sh&&sl){
-    const from=Math.min(sh.i,sl.i);hi=sh.price;lo=sl.price;
+    const f0=Math.min(sh.i,sl.i),gf=G.lb>f0&&L-G.lb>=20,from=gf?G.lb:f0;hi=gf?-Infinity:sh.price;lo=gf?Infinity:sl.price; /* r16: gap besar memutus range P/D */
     for(let k=from;k<L;k++){hi=Math.max(hi,c[k].h);lo=Math.min(lo,c[k].l)}
   }else{const s=c.slice(-60);hi=Math.max(...s.map(x=>x.h));lo=Math.min(...s.map(x=>x.l))}
   const last=c[L-1].c,mid=(hi+lo)/2;
@@ -1091,16 +1139,16 @@ function analyze(c,n){
 }
 /* Volume embedded in structure: relative volume (RV) per candle, break validation, per-leg volume profile */
 function vstruct(c,A){
-  const L=c.length,real=c.some(x=>x.v>0),w=c.map(k=>real?k.v:Math.max(k.h-k.l,1e-9)),rv=[];let sm=0;
+  const L=c.length,GV=gapInfo(c),real=c.some(x=>x.v>0),w=c.map(k=>real?k.v:Math.max(k.h-k.l,1e-9)),rv=[];let sm=0;
   for(let i=0;i<L;i++){const n=Math.min(i,20);rv[i]=n>=5?w[i]/((sm/n)||1):1;sm+=w[i];if(i>=20)sm-=w[i-20]}
   A.events.forEach(e=>{let m=0,n=0;for(let j=e.from;j<=e.idx;j++){m+=rv[j];n++}
     e.rv=rv[e.idx];e.lrv=m/n;e.body=Math.abs(c[e.idx].c-c[e.idx].o)/A.atr[e.idx];e.ok=(e.rv>=1.3||e.lrv>=1.2)&&e.body>=.6;
     e.cb=(c[e.idx].c-e.level)*e.dir/A.atr[e.idx];
     const nx=c[e.idx+1];e.fake=!!nx&&(e.dir>0?nx.c<e.level:nx.c>e.level);
     {const end=Math.min(e.idx+5,L-1),st0=end-20;let pth=0;
-      if(st0>=0){for(let j=st0+1;j<=end;j++)pth+=Math.abs(c[j].c-c[j-1].c);e.er=pth?Math.abs(c[end].c-c[st0].c)/pth:0}else e.er=1;
+      if(st0>=0){for(let j=st0+1;j<=end;j++)pth+=Math.abs((c[j].c+GV.off[j])-(c[j-1].c+GV.off[j-1]));e.er=pth?Math.abs((c[end].c+GV.off[end])-(c[st0].c+GV.off[st0]))/pth:0}else e.er=1;
       e.chop=e.er<.15}
-    e.real=e.ok&&!e.fake&&e.cb>=.1&&!e.chop});
+    e.real=e.ok&&!e.fake&&e.cb>=.1&&!e.chop&&!e.gap}); /* r16: break akibat gap pembukaan bukan displacement */
   const z=[];A.swings.forEach(x=>{const p=z[z.length-1];if(p&&p.type===x.type){if(x.type==='H'?x.price>p.price:x.price<p.price)z[z.length-1]=x}else z.push(x)});
   if(z.length&&z[z.length-1].i<L-1)z.push({i:L-1,price:c[L-1].c,type:z[z.length-1].type==='H'?'L':'H',live:true});
   const legs=[];
@@ -1357,7 +1405,7 @@ async function runMetals(force){
   }finally{S.mxBusy=false;renderMx();renderPanel();draw()}
 }
 const BC={1:'#f5b942',2:'#b388ff',3:'#4f8cff',4:'#26c6da',5:'#66bb6a',6:'#ffffff'};
-function badge(x,y,n,col){ctx.save();ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,7.5,0,6.2832);ctx.fill();ctx.fillStyle='#0b0f17';ctx.font='bold 10px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(n,x,y+.5);ctx.restore()}
+function badge(x,y,n,col){ctx.save();ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,7.5,0,6.2832);ctx.fill();ctx.fillStyle='#0b0f17';ctx.font='bold 10px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';CanvasRenderingContext2D.prototype.fillText.call(ctx,n,x,y+.5);ctx.restore()}
 const stats=a=>{const n=a.length,w=a.filter(x=>x>0).length,m=n?a.reduce((p,x)=>p+x,0)/n:0,gp=a.filter(x=>x>0).reduce((p,x)=>p+x,0),gl=-a.filter(x=>x<=0).reduce((p,x)=>p+x,0),p=n?w/n:0,z=1.96;let eq=0,pk=0,dd=0;a.forEach(x=>{eq+=x;pk=Math.max(pk,eq);dd=Math.max(dd,pk-eq)});
   return{n,w,m,pf:gl?gp/gl:(gp?99:0),dd,lo:n?(p+z*z/(2*n)-z*Math.sqrt((p*(1-p)+z*z/(4*n))/n))/(1+z*z/n):0}};
 function edgeStat(){const b=S.btc&&S.btc[S.btKey];if(!b)return null;const x=b.V;if(x.n<8)return{s:'small',n:x.n,m:x.m,pf:x.pf,w:x.w};return x.m>0&&x.pf>=1.1?{s:'ok',n:x.n,m:x.m,pf:x.pf,w:x.w}:{s:'bad',n:x.n,m:x.m,pf:x.pf,w:x.w}}
@@ -1494,7 +1542,8 @@ function buildSignal(c,A,htfTrend,px,opt){
   return out;
 }
 function vprofile(c,look){
-  const q=c.slice(-look),hi=Math.max(...q.map(x=>x.h)),lo=Math.min(...q.map(x=>x.l)),nb=clamp(Math.round(+($('#vpr')||{}).value)||130,10,300),st=(hi-lo)/nb||1,b=new Array(nb).fill(0),real=q.some(x=>x.v>0);
+  let q=c.slice(-look);{const G=gapInfo(c),f=G.lb-(c.length-q.length);if(G.lb>=0&&f>0&&q.length-f>=20)q=q.slice(f)} /* r16: profil hanya sesi setelah gap besar */
+  const hi=Math.max(...q.map(x=>x.h)),lo=Math.min(...q.map(x=>x.l)),nb=clamp(Math.round(+($('#vpr')||{}).value)||130,10,300),st=(hi-lo)/nb||1,b=new Array(nb).fill(0),real=q.some(x=>x.v>0);
   q.forEach(k=>{const w=real?k.v:1,a=clamp(Math.floor((k.l-lo)/st),0,nb-1),z=clamp(Math.floor((k.h-lo)/st),0,nb-1);for(let i=a;i<=z;i++)b[i]+=w/(z-a+1)});
   let p=0;b.forEach((v,i)=>{if(v>b[p])p=i});
   const tot=b.reduce((x,y)=>x+y,0);let l2=p,h2=p,acc=b[p];
@@ -1532,7 +1581,7 @@ function paintNoData(){const n=S.noData;if(!n)return;ctx.save();ctx.fillStyle='#
   const w=(n.why||'').match(/.{1,70}(\s|$)/g)||[];w.slice(0,3).forEach((l,i)=>ctx.fillText(l.trim(),W/2,Hh/2+12+i*18));
   ctx.fillText('No candles are shown and no SMC signal is computed until a real feed answers.',W/2,Hh/2+12+Math.min(3,w.length)*18+10);ctx.restore()}
 function stampSrc(){try{const c=S.candles;if(!c||!c.length||S.noData)return;const lb=c[c.length-1],t=($('#src')&&$('#src').textContent||'').slice(0,90);
-  ctx.save();ctx.font='600 10px system-ui,sans-serif';ctx.textAlign='left';ctx.fillStyle=S.demo?'#ef5350':'#7d8a9c';ctx.fillText(t+' · fetched '+new Date().toISOString().slice(11,16)+'Z',8,Hh-8);ctx.restore()}catch(e){}}
+  ctx.save();ctx.font='600 10px system-ui,sans-serif';ctx.textAlign='left';ctx.fillStyle=S.demo?'#ef5350':'#7d8a9c';ctx.fillText(t+' · fetched '+new Date().toISOString().slice(11,16)+'Z',8,Hh-6);ctx.restore()}catch(e){}}
 const _drawR14=draw;draw=function(){_drawR14.apply(this,arguments);stampSrc()};
 function resize(){
   const r=cv.parentElement.getBoundingClientRect();dpr=Math.min(window.devicePixelRatio||1,3);
@@ -1540,22 +1589,34 @@ function resize(){
 }
 window.addEventListener('resize',resize);
 function draw(){const fmt=(p,s)=>fmt0(p,s||S.sym);
-  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#0b0f17';ctx.fillRect(0,0,W,Hh);
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#0b0f17';ctx.fillRect(0,0,W,Hh);try{delete ctx.fillText}catch(e){}
   const c=S.candles,A=S.A;if(!c.length||!A){if(S.noData)paintNoData();return}
-  const ml=4,mr=(W<600?58:74),mt=8,mb=24,pw=W-ml-mr,ph=Hh-mt-mb,PAD=8,end=c.length-S.offset,start=end-S.count,bw=pw/(S.count+PAD);
+  const ml=4,mr=(W<600?58:74),mt=8,mb=34,pw=W-ml-mr,ph=Hh-mt-mb,PAD=8,end=c.length-S.offset,start=end-S.count,bw=pw/(S.count+PAD);
   const X=i=>ml+(i-start+.5)*bw,vs=Math.max(0,start);
-  let mn=Infinity,mx=-Infinity;for(let i=vs;i<end;i++){mn=Math.min(mn,c[i].l);mx=Math.max(mx,c[i].h)}
+  const GI=gapInfo(c);let vf=vs;if(GI.lb>vs&&GI.lb<end&&end-GI.lb>=12)vf=GI.lb; /* r16: ada gap besar -> skala-Y fokus ke sesi terakhir */
+  let mn=Infinity,mx=-Infinity;for(let i=vf;i<end;i++){mn=Math.min(mn,c[i].l);mx=Math.max(mx,c[i].h)}
   const sp=(mx-mn)||1;mn-=sp*.06;mx+=sp*.06;if(S.yz!==1){const md=(mn+mx)/2,hf=(mx-mn)/2/S.yz;mn=md-hf;mx=md+hf}
   const Y=p=>mt+(mx-p)/(mx-mn)*ph,R=ml+pw,chk=id=>$(id).checked;
   ctx.font='10px system-ui,sans-serif';ctx.textBaseline='middle';
   ctx.strokeStyle='#1a2233';ctx.fillStyle='#7d8aa5';ctx.lineWidth=1;ctx.textAlign='left';
   for(let g=0;g<=6;g++){const p=mn+(mx-mn)*g/6,y=Y(p);ctx.beginPath();ctx.moveTo(ml,y);ctx.lineTo(R,y);ctx.stroke();ctx.fillText(fmt(p),R+6,y)}
   ctx.textAlign='center';
+  const mdy=c.length>0&&new Date(c[Math.max(0,start)].t).toDateString()!==new Date(c[Math.min(c.length-1,end-1)].t).toDateString();
   for(let g=1;g<6;g++){
     const i=Math.round(start+(end-start)*g/6);if(i<0||i>=c.length)continue;const d=new Date(c[i].t);
-    ctx.fillText(TFMS[$('#tf').value]<6e4?d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'}):TFMS[$('#tf').value]<9e5?d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):$('#tf').value==='1d'?d.toLocaleDateString([],{month:'short',day:'numeric'}):d.toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}),X(i),Hh-mb/2);
+    ctx.fillText(TFMS[$('#tf').value]<6e4?d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'}):TFMS[$('#tf').value]<9e5&&!mdy?d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):$('#tf').value==='1d'?d.toLocaleDateString([],{month:'short',day:'numeric'}):d.toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}),X(i),mt+ph+12);
   }
   ctx.save();ctx.beginPath();ctx.rect(ml,mt,pw,ph);ctx.clip();
+  /* r16: anti-tumpuk label. Setiap label dicek terhadap label yang sudah tergambar, bila bertabrakan digeser vertikal (maks 36px) ke slot kosong */
+  const _pl=[],_ft=CanvasRenderingContext2D.prototype.fillText;
+  ctx.fillText=function(t,x,y,mw){
+    const s=String(t),w=ctx.measureText(s).width,al=ctx.textAlign,x0=al==='center'?x-w/2:al==='right'?x-w:x,h=6;let yy=y;
+    if(y>mt+4&&y<mt+ph-4){
+      const hit=v=>_pl.some(r=>x0<r[2]-1&&x0+w>r[0]+1&&v-h<r[3]&&v+h>r[1]);
+      if(hit(y)){for(const d of[-12,12,-24,24,-36,36]){const v=y+d;if(v>mt+h&&v<mt+ph-h&&!hit(v)){yy=v;break}}}
+    }
+    _pl.push([x0,yy-h,x0+w,yy+h]);return _ft.call(ctx,t,x,yy,mw);
+  };
   if(chk('#lyBB')&&typeof bbDraw==='function')try{bbDraw(c,start,end,X,Y,R)}catch(e){}
   if($('#lyMTF')&&chk('#lyMTF')&&typeof mtfDraw==='function')try{mtfDraw(c,start,end,X,Y,R)}catch(e){}
   if(S.K&&S.K.hi!=null&&chk('#lyCRT')){const K=S.K,x0=Math.max(ml,X(K.i1));ctx.fillStyle='rgba(179,136,255,.07)';ctx.fillRect(x0,Y(K.hi),R-x0,Y(K.lo)-Y(K.hi));ctx.strokeStyle='#b388ff';ctx.fillStyle='#b388ff';ctx.textAlign='left';[['CRT H',K.hi,[]],['CRT 50%',K.mid,[2,4]],['CRT L',K.lo,[]]].forEach(q=>{ctx.setLineDash(q[2]);ctx.beginPath();ctx.moveTo(x0,Y(q[1]));ctx.lineTo(R,Y(q[1]));ctx.stroke();ctx.fillText(q[0],x0+4,Y(q[1])-7)});ctx.setLineDash([]);ctx.textAlign='center'}
@@ -1612,18 +1673,25 @@ function draw(){const fmt=(p,s)=>fmt0(p,s||S.sym);
   if(chk('#lyStr'))A.events.filter(e=>e.idx>=start&&e.from<end).slice(-14).forEach(e=>{
     const col=e.fake?'#f5b942':(e.dir>0?'#26a69a':'#ef5350'),y=Y(e.level),x1=X(e.from),x2=X(e.idx);
     ctx.strokeStyle=col;ctx.setLineDash(e.type==='CHoCH'?[6,3]:[]);ctx.beginPath();ctx.moveTo(x1,y);ctx.lineTo(x2,y);ctx.stroke();ctx.setLineDash([]);
-    ctx.fillStyle=col;ctx.textAlign='center';ctx.fillText(e.type+(e.fake?' ✗ fake':e.real?' ✓':e.chop?' ≈ chop':' weak')+(e.rv!=null?' '+e.rv.toFixed(1)+'x':''),(x1+x2)/2,y+(e.dir>0?-7:10));
+    ctx.fillStyle=col;ctx.textAlign='center';ctx.fillText(e.type+(e.fake?' ✗ fake':e.real?' ✓':e.chop?' ≈ chop':' weak')+(e.rv!=null?' '+e.rv.toFixed(1)+'x':'')+(e.gap?' · gap':''),(x1+x2)/2,y+(e.dir>0?-7:10));
   });
   if(chk('#lyStr')&&A.V)A.V.legs.filter(l=>l.b>=start&&l.a<end).slice(-6).forEach(l=>{
     const x1=X(l.a),x2=X(l.b),y=Y(l.poc);ctx.strokeStyle=l.live?'rgba(245,185,66,.9)':'rgba(245,185,66,.55)';ctx.lineWidth=2;ctx.setLineDash(l.live?[3,3]:[]);ctx.beginPath();ctx.moveTo(x1,y);ctx.lineTo(x2,y);ctx.stroke();ctx.setLineDash([]);ctx.lineWidth=1;
     ctx.fillStyle='#f5b942';ctx.textAlign='center';ctx.fillText('vPOC '+l.rel.toFixed(1)+'x',(x1+x2)/2,y+(l.dir>0?10:-6));
   });
   for(let i=vs;i<end;i++){
-    const k=c[i],x=X(i),col=k.c>=k.o?'#26a69a':'#ef5350';
+    const k=c[i],x=X(i),col=k.fx?'#7d8aa5':k.c>=k.o?'#26a69a':'#ef5350';
     ctx.strokeStyle=col;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x,Y(k.h));ctx.lineTo(x,Y(k.l));ctx.stroke();
     const w=Math.max(1,bw*.7),rvv=A.V&&A.V.rv[i]!=null?A.V.rv[i]:1;ctx.globalAlpha=clamp(.4+.3*rvv,.4,1);ctx.fillRect(x-w/2,Y(Math.max(k.o,k.c)),w,Math.max(1,Math.abs(Y(k.o)-Y(k.c))));ctx.globalAlpha=1;
     const cpp=S.cp&&S.cp[i];if(chk('#lyCV')&&cpp){ctx.fillStyle='#f5b942';ctx.fillRect(x-Math.max(2,bw*.45),Y(cpp.poc)-1,Math.max(4,bw*.9),2)}
   }
+  GI.idx.filter(g=>g>=start&&g<end).forEach(g=>{ /* r16: penanda celah sesi + garis isi-gap */
+    const x=X(g)-bw/2,pc=c[g-1].c,j=c[g].o-pc;
+    ctx.strokeStyle='rgba(125,138,165,.55)';ctx.setLineDash([2,4]);ctx.beginPath();ctx.moveTo(x,mt);ctx.lineTo(x,mt+ph);ctx.stroke();ctx.setLineDash([]);
+    let fl=false;for(let k=g;k<end;k++){if(j<0?c[k].h>=pc:c[k].l<=pc){fl=true;break}}
+    if(!fl&&Y(pc)>mt&&Y(pc)<mt+ph){ctx.strokeStyle='rgba(125,138,165,.5)';ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(x,Y(pc));ctx.lineTo(R,Y(pc));ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#7d8aa5';ctx.textAlign='left';ctx.fillText('GAP fill '+fmt(pc),x+4,Y(pc)-7)}
+    ctx.fillStyle='#7d8aa5';ctx.textAlign='left';ctx.fillText('◀ sesi lama · GAP '+(j>=0?'+':'')+(j/pc*100).toFixed(1)+'%',x+4,mt+22);
+  });
   if(chk('#lySw')){
     ctx.font='9px system-ui';
     A.swings.filter(s=>s.i>=start&&s.i<end).forEach(s=>{ctx.fillStyle=s.type==='H'?'#ef5350':'#26a69a';ctx.textAlign='center';ctx.fillText(s.type==='H'?'▼':'▲',X(s.i),Y(s.price)+(s.type==='H'?-8:9))});
@@ -1656,7 +1724,7 @@ function draw(){const fmt=(p,s)=>fmt0(p,s||S.sym);
     if(SW.ez)band(SW.ez.top,SW.ez.bot,'#66bb6a','SWING · '+SW.P.ezT+' entry zone (OTE)');
     if(SW.plan)[[SW.ok?'SWING ENTRY ✓':'SWING PLAN (not valid yet)',SW.plan.entry,'#ffffff'],['SL',SW.plan.sl,'#ef5350'],['TP1',SW.plan.tp1,'#26a69a'],['TP2',SW.plan.tp2,'#26a69a']].forEach(([nm,p,col])=>{if(p==null)return;ctx.strokeStyle=col;ctx.setLineDash([8,4]);ctx.beginPath();ctx.moveTo(ml,Y(p));ctx.lineTo(R,Y(p));ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=col;ctx.textAlign='right';ctx.fillText(nm+' '+fmt(p,S.sym),R-4,Y(p)-6);tags.push([p,col])});
   }
-  ctx.restore();
+  ctx.restore();delete ctx.fillText;
   const lk=c[c.length-1],lc=lk.c;tags.push([lc,lc>=lk.o?'#26a69a':'#ef5350']);
   ctx.strokeStyle='rgba(214,222,235,.35)';ctx.setLineDash([2,3]);ctx.beginPath();ctx.moveTo(ml,Y(lc));ctx.lineTo(R,Y(lc));ctx.stroke();ctx.setLineDash([]);
   tags.forEach(([p,col])=>{if(Y(p)<mt||Y(p)>mt+ph)return;ctx.fillStyle=col;ctx.fillRect(R,Y(p)-8,mr-2,16);ctx.fillStyle='#fff';ctx.textAlign='left';ctx.fillText(fmt(p),R+5,Y(p))});
@@ -1957,7 +2025,7 @@ async function load(force){
   else try{data=await td(sym,tf,force,()=>tok!==S.tok);if(tok!==S.tok)return;live=true;const lb=data.lv||data[data.length-1],op=mkt(sym).open,st=op&&Date.now()-lb.t>2.5*TFMS[tf];S.closed=!op||st;setSrc(((data.src||'Data')+' · ')+'last bar '+new Date(lb.t).toISOString().slice(5,16).replace('T',' ')+'Z'+(data.stale?' · CACHED: credit limit hit':st?' · STALE DATA':!op?' · MARKET CLOSED':''),S.closed?'demo':'live')}
   catch(e){if(tok!==S.tok)return;log(sym+': '+e.message);return noLive(sym,tf,e.message)}
   S.noData=null;S.demo=!live&&!(S.mode==='csv'&&S.csv);
-  S.candles=data.lv?data.concat([data.lv]):data;S.A=analyze(data,n);S.htfTrend=null;S.vp=vprofile(data,LB[tf]);S.amd=amd(data,S.A,S.vp);
+  S.candles=data.lv?data.concat([data.lv]):data;try{const GG=gapInfo(data);if(GG.lb>=0&&data.length-GG.lb<=200){const k=GG.lb,jp=GG.lj/data[k-1].c*100,gk=sym+tf+data[k].t;if(load._gk!==gk){load._gk=gk;log(sym+' '+tf+': GAP sesi '+(jp>=0?'+':'')+jp.toFixed(1)+'% ('+data[k-1].c.toFixed(2)+' → '+data[k].o.toFixed(2)+') pada '+new Date(data[k].t).toISOString().slice(0,16).replace('T',' ')+'Z, dihitung terpisah dari FVG/ATR/BB. Jika bukan gap nyata, cek feed.')}}}catch(e){}S.A=analyze(data,n);S.htfTrend=null;S.vp=vprofile(data,LB[tf]);S.amd=amd(data,S.A,S.vp);
   S.btKey=sym+'|'+tf+'|'+S.mode+'|'+data[data.length-1].t+'|'+n+'|'+(+$('#spr').value||0);
   if(S.jrKey&&S.jrKey.split('|').slice(0,2).join('|')!==sym+'|'+tf){S.jr=null;S.jrEv=null;S.jrRows=null;S.jrNone=false}
   S.sig=buildSignal(data,S.A,null,data.px,{sym});try{renderPanel()}catch(e){log('panel: '+(e&&e.message))}draw();
@@ -2868,7 +2936,7 @@ const TFP={
 const tfKey=c=>{const st=c[1].t-c[0].t;return Object.keys(TFMS).find(k=>TFMS[k]===st)||''};
 function moveFor(c,A,opt){opt=opt||{};if(!c||c.length<70||!A)return null;
   const L=c.length,tf=tfKey(c),P=TFP[tf]||TFP.def,w=Math.min(P.win,L-2),a=A.atr[L-1];
-  const net=c[L-1].c-c[L-1-w].c;let path=0;for(let i=L-w;i<L;i++)path+=Math.abs(c[i].c-c[i-1].c);
+  const GI=gapInfo(c),ad=i=>c[i].c+GI.off[i],net=ad(L-1)-ad(L-1-w);let path=0;for(let i=L-w;i<L;i++)path+=Math.abs(ad(i)-ad(i-1));
   const er=path?Math.abs(net)/path:0,h=A.atr.slice(-100).slice().sort((x,y)=>x-y),med=h[h.length>>1]||a,volR=a/med;
   let spike=0;for(let i=L-3;i<L;i++)spike=Math.max(spike,(c[i].h-c[i].l)/(A.atr[i-1]||a));
   const st=c[1].t-c[0].t;let gaps=0;for(let i=L-30;i<L;i++)if(c[i].t-c[i-1].t>st*1.5)gaps++;const gap=gaps/30;
@@ -2904,9 +2972,10 @@ const BBP={n:16,k:1.6,opp:.06,mir:.25,er:.20,room:1.2,allowPatah:false,allowFoll
 /* ===== Bollinger Band module (BB 16, 1.6σ; ubah di BBP) · dibaca dari candle TERTUTUP agar tidak repaint ===== */
 function bbCalc(c,n,k){
   n=n||20;k=k||2;const L=c.length,mid=new Array(L).fill(null),up=new Array(L).fill(null),lo=new Array(L).fill(null),bw=new Array(L).fill(null),pb=new Array(L).fill(null);
+  const G=gapInfo(c);
   for(let i=n-1;i<L;i++){
-    let s=0;for(let j=i-n+1;j<=i;j++)s+=c[j].c;
-    const m=s/n;let v=0;for(let j=i-n+1;j<=i;j++){const e=c[j].c-m;v+=e*e}
+    const oi=G.off[i];let s=0;for(let j=i-n+1;j<=i;j++)s+=c[j].c+G.off[j]-oi;
+    const m=s/n;let v=0;for(let j=i-n+1;j<=i;j++){const e=c[j].c+G.off[j]-oi-m;v+=e*e}
     const sd=Math.sqrt(v/n);mid[i]=m;up[i]=m+k*sd;lo[i]=m-k*sd;bw[i]=m?(up[i]-lo[i])/m:0;pb[i]=up[i]>lo[i]?(c[i].c-lo[i])/(up[i]-lo[i]):.5;
   }
   return{mid,up,lo,bw,pb};
@@ -3365,14 +3434,19 @@ function lvRender(E,rows){
 document.addEventListener('visibilitychange',()=>{if(document.hidden){LVC.hid=Date.now()}else if(LVC.hid&&Date.now()-LVC.hid>120000&&Object.keys(LVS).length){Object.keys(LVS).forEach(lvDrop);lvEnsure()}});
 function bbDraw(c,start,end,X,Y,R){
   const t=c[c.length-1],key=c.length+'|'+t.t+'|'+t.c;if(bbDraw.k!==key){bbDraw.k=key;bbDraw.B=bbCalc(c,BBP.n,BBP.k)}
-  const B=bbDraw.B,vs=Math.max(0,start);let go=false;
-  ctx.save();ctx.beginPath();
-  for(let i=vs;i<end;i++)if(B.up[i]!=null){const x=X(i),y=Y(B.up[i]);go?ctx.lineTo(x,y):ctx.moveTo(x,y);go=true}
-  for(let i=end-1;i>=vs;i--)if(B.lo[i]!=null)ctx.lineTo(X(i),Y(B.lo[i]));
-  ctx.closePath();ctx.fillStyle='rgba(79,195,247,.06)';ctx.fill();
+  const B=bbDraw.B,vs=Math.max(0,start),GB=gapInfo(c);
+  ctx.save();
+  /* r16: pita BB dipotong di celah sesi, tidak disambung lintas gap */
+  const seg=[];{let a=vs;for(let i=vs;i<end;i++){if(GB.at[i]&&i>a){seg.push([a,i]);a=i}}if(end>a)seg.push([a,end])}
+  seg.forEach(([a,e])=>{
+    ctx.beginPath();let go=false;
+    for(let i=a;i<e;i++)if(B.up[i]!=null){const x=X(i),y=Y(B.up[i]);go?ctx.lineTo(x,y):ctx.moveTo(x,y);go=true}
+    for(let i=e-1;i>=a;i--)if(B.lo[i]!=null)ctx.lineTo(X(i),Y(B.lo[i]));
+    ctx.closePath();ctx.fillStyle='rgba(79,195,247,.06)';ctx.fill();
+  });
   [['up','#4fc3f7',[]],['lo','#4fc3f7',[]],['mid','#f5b942',[3,4]]].forEach(([k,col,dash])=>{
-    ctx.strokeStyle=col;ctx.lineWidth=1;ctx.setLineDash(dash);ctx.beginPath();let s=false;
-    for(let i=vs;i<end;i++)if(B[k][i]!=null){const x=X(i),y=Y(B[k][i]);s?ctx.lineTo(x,y):ctx.moveTo(x,y);s=true}
+    ctx.strokeStyle=col;ctx.lineWidth=1;ctx.setLineDash(dash);ctx.beginPath();
+    seg.forEach(([a,e])=>{let s=false;for(let i=a;i<e;i++)if(B[k][i]!=null){const x=X(i),y=Y(B[k][i]);s?ctx.lineTo(x,y):ctx.moveTo(x,y);s=true}});
     ctx.stroke();
   });
   ctx.setLineDash([]);
