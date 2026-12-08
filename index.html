@@ -1002,6 +1002,10 @@ function findSwings(c,n){
   }
   return sw;
 }
+/* r13 · FVG TEMPLATE (dari video GVG): kelas candle ke-3 menentukan jenis FVG.
+   FV = C3 close di dalam WICK C2 (Bullish/Bearish FVG, entry di 50% / CE) · BA = C3 close di luar high/low C2 (Breakaway gap, momentum, jangan tunggu CE dalam)
+   IF = C3 close di dalam BODY C2 (FVG lemah, bila nanti close menembus sisi jauh FVG maka menjadi IFVG = zona berbalik arah) */
+const fvgCls=(q,c3,d)=>{const bt=Math.max(q.o,q.c),bb=Math.min(q.o,q.c);return d>0?(c3.c>q.h?'BA':c3.c>bt?'FV':'IF'):(c3.c<q.l?'BA':c3.c<bb?'FV':'IF')};
 function analyze(c,n){
   const L=c.length,atr=calcATR(c),swings=findSwings(c,n);
   const A={atr,swings,events:[],obs:[],fvgs:[],eq:[],sweeps:[],trend:0},by={};
@@ -1027,12 +1031,30 @@ function analyze(c,n){
     if(o.dir===-1&&c[k].c>o.top){o.mit=k;break}}});
   for(let i=2;i<L;i++){
     const min=atr[i]*.1;
-    if(c[i].l-c[i-2].h>min)A.fvgs.push({dir:1,idx:i-1,top:c[i].l,bot:c[i-2].h,created:i,filled:null});
-    else if(c[i-2].l-c[i].h>min)A.fvgs.push({dir:-1,idx:i-1,top:c[i-2].l,bot:c[i].h,created:i,filled:null});
+    if(c[i].l-c[i-2].h>min)A.fvgs.push({dir:1,idx:i-1,top:c[i].l,bot:c[i-2].h,created:i,filled:null,cls:fvgCls(c[i-1],c[i],1),ce:(c[i].l+c[i-2].h)/2});
+    else if(c[i-2].l-c[i].h>min)A.fvgs.push({dir:-1,idx:i-1,top:c[i-2].l,bot:c[i].h,created:i,filled:null,cls:fvgCls(c[i-1],c[i],-1),ce:(c[i-2].l+c[i].h)/2});
   }
   A.fvgs.forEach(g=>{for(let k=g.created+1;k<L;k++){
     if(g.dir===1&&c[k].l<=g.bot){g.filled=k;break}
     if(g.dir===-1&&c[k].h>=g.top){g.filled=k;break}}});
+  /* zona FVG yang bisa jadi entry (cadangan bila tidak ada OB dekat): Bullish/Bearish FVG, Breakaway gap, dan IFVG. Wajib didahului break struktur nyata */
+  A.fz=[];
+  A.fvgs.forEach(g=>{g.inv=null;for(let k=g.created+1;k<L;k++){if(g.dir===1?c[k].c<g.bot:c[k].c>g.top){g.inv=k;break}}});
+  const evBefore=(dir,idx,span)=>{for(let j=A.events.length-1;j>=0;j--){const e=A.events[j];if(e.dir===dir&&e.idx<=idx&&e.idx>=idx-span)return j}return -1};
+  A.fvgs.forEach(g=>{
+    if(L-1-g.created>60)return;
+    if(g.inv==null&&g.cls!=='IF'){
+      const j=evBefore(g.dir,g.created+1,14);if(j<0)return;
+      A.fz.push({dir:g.dir,idx:g.idx,top:g.top,bot:g.bot,created:g.created,mit:null,src:g.cls==='BA'?'Breakaway gap':(g.dir>0?'Bullish FVG':'Bearish FVG'),fz:1,cls:g.cls,g,evi:j,entry:g.cls==='BA'?(g.dir>0?g.top:g.bot):g.ce});
+    }else if(g.inv!=null){
+      const k=g.inv,body=Math.abs(c[k].c-c[k].o)/atr[k];
+      if(g.cls==='IF'||body>=.8){const j=evBefore(-g.dir,k+1,6);if(j<0)return;
+        A.fz.push({dir:-g.dir,idx:g.idx,top:g.top,bot:g.bot,created:k,mit:null,src:'IFVG',fz:1,cls:'IFVG',g,evi:j,entry:g.dir>0?g.bot:g.top})}
+    }
+  });
+  A.fz.forEach(o=>{for(let k=o.created+1;k<L;k++){
+    if(o.dir===1&&c[k].c<o.bot){o.mit=k;break}
+    if(o.dir===-1&&c[k].c>o.top){o.mit=k;break}}});
   const aL=atr[L-1],H=swings.filter(s=>s.type==='H'),Lw=swings.filter(s=>s.type==='L');
   const eqScan=(arr,side)=>{
     for(let j=1;j<arr.length;j++)for(let k=j-1;k>=0&&arr[j].i-arr[k].i<=80;k--){
@@ -1077,7 +1099,7 @@ function vstruct(c,A){
     const nx=c[e.idx+1];e.fake=!!nx&&(e.dir>0?nx.c<e.level:nx.c>e.level);
     {const end=Math.min(e.idx+5,L-1),st0=end-20;let pth=0;
       if(st0>=0){for(let j=st0+1;j<=end;j++)pth+=Math.abs(c[j].c-c[j-1].c);e.er=pth?Math.abs(c[end].c-c[st0].c)/pth:0}else e.er=1;
-      e.chop=e.er<.20}
+      e.chop=e.er<.15}
     e.real=e.ok&&!e.fake&&e.cb>=.1&&!e.chop});
   const z=[];A.swings.forEach(x=>{const p=z[z.length-1];if(p&&p.type===x.type){if(x.type==='H'?x.price>p.price:x.price<p.price)z[z.length-1]=x}else z.push(x)});
   if(z.length&&z[z.length-1].i<L-1)z.push({i:L-1,price:c[L-1].c,type:z[z.length-1].type==='H'?'L':'H',live:true});
@@ -1128,11 +1150,11 @@ function renderMx(){
   const row=(st,t,d)=>`<div class="ck"><b class="${st==='y'?'up':st==='n'?'dn':'warn'}">${st==='y'?'✓':st==='n'?'✗':'…'}</b><div><span>${t}</span><small>${d}</small></div></div>`;
   const lk=lockState(sg),mg=marginCalc(S.sym,sg.plan.entry,sg.plan.sl),dirT=sg.dir>0?'LONG':'SHORT',stars='★'.repeat(lk.stars)+'☆'.repeat(3-lk.stars);
   let b,bc;
-  if(!sg.verified){b='NOT LOCKED · local gates failed';bc='warn'}
+  if(!tierOK(sg)){b='NOT LOCKED · local gates failed';bc='warn'}
   else if(lk.pending){b='LOCK PENDING';bc='warn'}
   else if(lk.locked){b=`${dirT} DIRECTION LOCKED ${stars}`;bc=sg.dir>0?'up':'dn'}
   else{b='DIRECTION CONFLICT';bc='dn'}
-  let h=`<div class="vd ${bc}">${b}<small>${!sg.verified?'Fails: '+esc(sg.failed)+'. Do not trade this metal setup.':esc(lk.msg||'Higher timeframe, other metal and USD proxy do not contradict the trade.')}</small></div>`;
+  let h=`<div class="vd ${bc}">${b}<small>${!tierOK(sg)?'Fails: '+esc(sg.failed)+'. Do not trade this metal setup.':esc(lk.msg||'Higher timeframe, other metal and USD proxy do not contradict the trade.')}</small></div>`;
   const loc=sg.chk.filter(x=>['Metal session','Volatility regime','Chop filter','Trend agrees','Value / AMD','News blackout','Margin survival'].includes(x.k));
   h+=`<div class="ckh">Metal-only gates (${loc.filter(x=>x.ok).length}/${loc.length})</div>`;
   loc.forEach(x=>h+=row(x.ok?'y':'n',x.k,esc(x.txt)));
@@ -1223,8 +1245,8 @@ const fwGet=()=>{try{return JSON.parse(store('fwlog')||'[]')}catch(e){return[]}}
 function fwTick(data,sym,tf){
   if(S.demo||S.mode!=='live')return;
   const a=fwGet(),g=S.sig,c=S.candles;let ch=false;
-  if(g&&g.plan&&g.verified&&g.entry!=null&&g.ob){const id=sym+'|'+tf+'|'+g.dir+'|'+data[g.ob.idx].t;
-    if(!a.some(x=>x.id===id)){a.push({id,sym,tf,dir:g.dir,seen:Date.now(),plan:g.plan,ob:{top:g.ob.top,bot:g.ob.bot},cr:g.cr||0,r:null,st:null});ch=true}}
+  if(g&&g.plan&&tierOK(g)&&g.entry!=null&&g.ob){const id=sym+'|'+tf+'|'+g.dir+'|'+data[g.ob.idx].t;
+    if(!a.some(x=>x.id===id)){a.push({id,tier:g.tier||'A',sym,tf,dir:g.dir,seen:Date.now(),plan:g.plan,ob:{top:g.ob.top,bot:g.ob.bot},cr:g.cr||0,r:null,st:null});ch=true}}
   a.forEach(e=>{if(e.st||e.sym!==sym||e.tf!==tf)return;
     let li=-1;for(let i=c.length-1;i>=0;i--)if(c[i].t<=e.seen){li=i;break}
     if(li<0)return;const T=trackPlan({P:e.plan,d:e.dir,ob:e.ob,lockI:li},c);
@@ -1341,7 +1363,7 @@ const stats=a=>{const n=a.length,w=a.filter(x=>x>0).length,m=n?a.reduce((p,x)=>p
 function edgeStat(){const b=S.btc&&S.btc[S.btKey];if(!b)return null;const x=b.V;if(x.n<8)return{s:'small',n:x.n,m:x.m,pf:x.pf,w:x.w};return x.m>0&&x.pf>=1.1?{s:'ok',n:x.n,m:x.m,pf:x.pf,w:x.w}:{s:'bad',n:x.n,m:x.m,pf:x.pf,w:x.w}}
 function verdict(sg){
   if(sg.entry==null)return sg.watch?{c:'warn',t:'WATCH · NOT VERIFIED',s:'A candidate zone exists but fails: '+sg.failed+'. Do not trade it.'}:{c:'',t:'NO ENTRY',s:'Nothing valid to enter right now'};
-  if(!sg.verified)return{c:'warn',t:'UNVERIFIED SETUP',s:'Fails: '+sg.failed+'. Treat as a possible fake.'};
+  if(!tierOK(sg))return{c:'warn',t:'UNVERIFIED SETUP',s:'Fails: '+sg.failed+'. Treat as a possible fake.'};
   const gv=govState();if(gv.paused)return{c:'dn',t:'RISK GOVERNOR · TRADING PAUSED',s:gv.msg};
   const e=edgeStat(),et=!e?(S.btBusy?' Backtest running…':' Backtest not run yet.'):e.s==='ok'?` Replay edge OK (${e.n} trades, PF ${e.pf.toFixed(2)}, ${e.m.toFixed(2)}R net).`:` Replay sample small (${e.n} trades): edge not proven.`;
   if(e&&e.s==='bad')return{c:'dn',t:'BLOCKED · NEGATIVE BACKTEST',s:`Verified setups on this symbol/TF lost money in replay (${e.n} trades, ${e.m.toFixed(2)}R net, PF ${e.pf.toFixed(2)}). Edge not proven here.`};
@@ -1351,6 +1373,9 @@ function verdict(sg){
   if(!(sg.react||sg.conf===true))return{c:'warn',t:sg.inZone?'IN ZONE · WAIT CONFIRMATION':'VERIFIED ZONE · WAIT FOR TAP',s:'All gates passed. Enter only after a reaction candle closes back out of the OB or an LTF CHoCH prints.'+et};
   return{c:sg.dir>0?'up':'dn',t:'ENTRY POINT · VERIFIED'+(isM?' · LOCKED '+'★'.repeat(lk.stars)+'☆'.repeat(3-lk.stars):''),s:'Gates passed and confirmation printed.'+et};
 }
+/* r13 · TIER: A = semua gate lolos (seperti sebelumnya). B = gate KERAS lolos (HTF, break nyata, zona, biaya/RR, candle movement, berita, margin) dan paling banyak 2 gate LUNAK gagal */
+const tierOK=s=>!!(s&&(s.verified||s.tier==='B'));
+const CH_ER=.14,CH_FL=3;   /* chop: ER 30 candle >= 0.14 (random walk rata-rata 0.145, ambang lama 0.20 menolak ±70% waktu), CHoCH flip maks 3 */
 function buildSignal(c,A,htfTrend,px,opt){
   opt=opt||{};
   const K=crtFor(c,opt),M=moveFor(c,A,opt),L=c.length,last=px==null?c[L-1].c:px,a=A.atr[L-1],lastEv=A.events[A.events.length-1],out={};
@@ -1367,11 +1392,17 @@ function buildSignal(c,A,htfTrend,px,opt){
       const d=dir>0?(last>o.top?last-o.top:(last>=o.bot?0:Infinity)):(last<o.bot?o.bot-last:(last<=o.top?0:Infinity));
       if(d<best){best=d;ob=o}
     });
+    if(!ob||best>4*a){let b2=Infinity,o2=null;
+      (A.fz||[]).filter(o=>o.dir===dir&&o.mit===null&&A.events[o.evi]&&A.events[o.evi].real).forEach(o=>{
+        const d=dir>0?(last>o.top?last-o.top:(last>=o.bot?0:Infinity)):(last<o.bot?o.bot-last:(last<=o.top?0:Infinity));
+        if(d<b2){b2=d;o2=o}});
+      if(o2&&b2<=4*a){ob=o2;best=b2}}
     let inZone=false;
     if(ob&&best<=4*a){
-      s+=2;inZone=best===0;
+      s+=ob.fz?1:2;inZone=best===0;
+      if(ob.fz)why.push(ob.src+' dipakai sebagai zona entry (template FVG: '+(ob.cls==='FV'?'entry di 50% CE':ob.cls==='BA'?'entry di tepi gap':'inverse, tunggu penolakan')+')');
       why.push(inZone?'Price inside unmitigated order block':`Unmitigated OB ${(best/a).toFixed(1)} ATR away`);
-      if(A.fvgs.find(g=>g.dir===dir&&g.filled===null&&g.top>=ob.bot-a&&g.bot<=ob.top+a)){s+=1;why.push('Unfilled FVG overlaps the OB')}
+      if(!ob.fz&&A.fvgs.find(g=>g.dir===dir&&g.filled===null&&g.cls!=='IF'&&g.top>=ob.bot-a&&g.bot<=ob.top+a)){s+=1;why.push('Unfilled FVG overlaps the OB')}
     }else ob=null;
     if(A.sweeps.find(x=>x.dir===dir&&L-1-x.idx<=20)){s+=1;why.push(`${dir>0?'Sell':'Buy'}-side liquidity swept recently`)}
     if(htfTrend===dir){s+=1;why.push('Higher-timeframe bias aligned')}
@@ -1383,7 +1414,7 @@ function buildSignal(c,A,htfTrend,px,opt){
   const lg=evalDir(1),sh=evalDir(-1),pick=lg.score>=sh.score?lg:sh;
   out.longScore=lg.score;out.shortScore=sh.score;out.max=12;out.dir=pick.dir;out.score=pick.score;out.why=pick.why;
   if(pick.score>=5&&pick.ob){
-    const d=pick.dir,ob=pick.ob,entry=d>0?ob.top:ob.bot,sw=A.sweeps.find(x=>x.dir===d&&L-1-x.idx<=40);
+    const d=pick.dir,ob=pick.ob,entry=ob.entry!=null?ob.entry:(d>0?ob.top:ob.bot),sw=A.sweeps.find(x=>x.dir===d&&L-1-x.idx<=40);
     const ext=d>0?Math.min(ob.bot,sw?c[sw.idx].l:Infinity):Math.max(ob.top,sw?c[sw.idx].h:-Infinity);
     let sl=d>0?ext-.25*a:ext+.25*a;const fl=metal?Math.max(a,inf.spr*10):0;
     if(metal&&Math.abs(entry-sl)<fl)sl=entry-d*fl;
@@ -1400,28 +1431,29 @@ function buildSignal(c,A,htfTrend,px,opt){
     /* ===== SMC verification: every gate must pass, otherwise the zone is treated as a possible fake ===== */
     const ev=A.events[ob.evi],size=(ob.top-ob.bot)/a,mid=(ob.top+ob.bot)/2,age=L-1-ob.created;
     let ft=-1;for(let k=ob.created+1;k<L;k++)if(c[k].l<=ob.top&&c[k].h>=ob.bot){ft=k;break}
-    const fresh=ft<0||L-1-ft<=3,pdOK=d>0?mid<A.pd.eq:mid>A.pd.eq;
+    const fresh=ft<0||L-1-ft<=10,pdOK=d>0?mid<A.pd.eq:mid>A.pd.eq;
     const swp=A.sweeps.filter(x=>x.dir===d&&x.idx>=ob.idx-10&&L-1-x.idx<=60).sort((p,q)=>q.idx-p.idx)[0]||null;
     const eqHit=swp&&A.eq.find(e=>e.side===(d>0?'L':'H')&&Math.abs(e.price-swp.level)<=a*.25);
-    const fvg=A.fvgs.find(g=>g.dir===d&&g.created>ob.idx&&g.created<=ob.created+2&&(g.top-g.bot)>=.2*A.atr[g.created])||null;
+    const fvgC=A.fvgs.filter(g=>g.dir===d&&g.created>ob.idx&&g.created<=ob.created+2&&(g.top-g.bot)>=.2*A.atr[g.created]),fvg=ob.fz?ob.g:(fvgC.find(g=>g.cls!=='IF')||fvgC[0]||null),
+      fvc=fvg?({FV:(d>0?'Bullish':'Bearish')+' FVG · C3 close di wick C2',BA:'Breakaway gap · C3 close di luar C2',IF:'FVG lemah · C3 close di body C2 (risiko jadi IFVG)'}[fvg.cls]||''):'';
     let react=null;
     for(let k=Math.max(ob.created+1,L-4);k<L&&!react;k++){const q=c[k],rg=(q.h-q.l)||1e-9,bd=Math.abs(q.c-q.o);
       if(d>0?(q.l<=ob.top&&q.c>ob.top&&q.c>q.o&&(bd>=.25*a||(Math.min(q.o,q.c)-q.l)/rg>=.5)):(q.h>=ob.bot&&q.c<ob.bot&&q.c<q.o&&(bd>=.25*a||(q.h-Math.max(q.o,q.c))/rg>=.5)))react={idx:k}}
-    const obBad=!fresh?'already tested before: not a first retest':size>3.5?`too wide (${size.toFixed(1)} ATR): poor risk`:size<.25?`too thin (${size.toFixed(2)} ATR): noise candle`:age>(TFP[tfKey(c)]||TFP.def).age?`stale (${age} bars old)`:'';
+    const obBad=!fresh?'already tested before: not a first retest':size>3.5?`too wide (${size.toFixed(1)} ATR): poor risk`:size<(ob.fz?.12:.25)?`too thin (${size.toFixed(2)} ATR): noise candle`:age>(TFP[tfKey(c)]||TFP.def).age?`stale (${age} bars old)`:'';
     const chk=[
       {k:'HTF bias',ok:htfTrend===d,txt:htfTrend==null?'Higher timeframe unavailable: bias unproven':htfTrend===d?'Higher-timeframe trend agrees':'Higher-timeframe trend is against this trade'},
       {n:1,k:'Liquidity sweep',ok:!!swp,txt:swp?`${swp.side==='SSL'?'Sell':'Buy'}-side liquidity taken ${L-1-swp.idx} bars ago${eqHit?' (equal '+(d>0?'lows':'highs')+' pool)':''}`:'No liquidity grab before the move: no inducement, possible fake'},
       {n:2,k:'Real structure shift',ok:!!(ev&&ev.dir===d&&ev.real),txt:ev?(ev.chop&&!ev.fake?`${ev.type} printed in a CHOPPY market (efficiency ${ev.er.toFixed(2)} < 0.20): range rotation, not a real structure shift`:ev.real?`${ev.type} with ${ev.rv.toFixed(1)}x volume, body ${ev.body.toFixed(1)} ATR, closed ${ev.cb.toFixed(2)} ATR beyond`:ev.fake?`${ev.type} was reclaimed by the next candle: fake break`:`Weak ${ev.type}: no volume expansion or displacement`):'No structure break behind this OB'},
-      {n:3,k:'Order block',ok:!obBad,txt:obBad||`Fresh first retest, ${size.toFixed(1)} ATR wide`},
-      {n:4,k:'FVG imbalance',ok:!!fvg,txt:fvg?`Imbalance left by the displacement (${((fvg.top-fvg.bot)/a).toFixed(1)} ATR, ${fvg.filled===null?'still open':'already retraced'})`:'No FVG after the break: displacement is not proven'},
+      {n:3,k:'Order block',ok:!obBad,txt:obBad||(ob.fz?`${ob.src} zone (template FVG), ${size.toFixed(1)} ATR wide`:`Fresh first retest, ${size.toFixed(1)} ATR wide`)},
+      {n:4,k:'FVG imbalance',ok:!!fvg&&fvg.cls!=='IF',txt:fvg?`${fvc}: imbalance left by the displacement (${((fvg.top-fvg.bot)/a).toFixed(1)} ATR, ${fvg.filled===null?'still open':'already retraced'})`:'No FVG after the break: displacement is not proven'},
       {k:'Premium / Discount',ok:pdOK,txt:pdOK?`OB sits in ${d>0?'discount':'premium'} of the range`:`OB is on the wrong side of 50% (${d>0?'buying premium':'selling discount'})`},
       {n:'C',k:'CRT sync',ok:crtOk(K,d,ob,c),txt:crtTxt(K,d,ob,c)},
       {k:'Candle movement',ok:!moveBlock(M,d,K),txt:moveTxt(M,d,K)},
-      {k:'Costs & R:R',ok:out.cr<=.1&&out.rr1>=1.5,txt:`TP1 ${out.rr1.toFixed(1)}R, spread+slip ${Math.round(out.cr*100)}% of stop`+(out.cr>.1?' (too high)':out.rr1<1.5?' (R:R too low)':'')}
+      {k:'Costs & R:R',ok:out.cr<=.12&&out.rr1>=1.5,txt:`TP1 ${out.rr1.toFixed(1)}R, spread+slip ${Math.round(out.cr*100)}% of stop`+(out.cr>.12?' (too high)':out.rr1<1.5?' (R:R too low)':'')}
     ];
     if(!metal){const n30=Math.min(30,L-1),net=Math.abs(c[L-1].c-c[L-1-n30].c);let pth=0;for(let i=L-n30;i<L;i++)pth+=Math.abs(c[i].c-c[i-1].c);
-      const er=pth?net/pth:0,flips=A.events.filter(e=>e.type==='CHoCH'&&e.idx>L-60).length,chopOK=er>=.2&&flips<=2;
-      chk.push({k:'Chop filter',ok:chopOK,txt:`Efficiency ${er.toFixed(2)} (needs ≥0.20), ${flips} CHoCH flips in 60 bars (max 2)`+(chopOK?'':': choppy market, a CHoCH/BOS here is range rotation and cannot confirm anything')})}
+      const er=pth?net/pth:0,flips=A.events.filter(e=>e.type==='CHoCH'&&e.idx>L-60).length,chopOK=er>=CH_ER&&flips<=CH_FL;
+      chk.push({k:'Chop filter',ok:chopOK,txt:`Efficiency ${er.toFixed(2)} (needs ≥${CH_ER}), ${flips} CHoCH flips in 60 bars (max ${CH_FL})`+(chopOK?'':': choppy market, a CHoCH/BOS here is range rotation and cannot confirm anything')})}
     if(metal){
       const step=c[1].t-c[0].t,swing=step>=144e5,ts=opt.bt?c[L-1].t+step:Date.now(),np=nyParts(ts);
       const sessOK=swing||(np.d!=='Sat'&&np.d!=='Sun'&&np.h>=2&&np.h<(np.d==='Fri'?10:11.5));
@@ -1429,10 +1461,10 @@ function buildSignal(c,A,htfTrend,px,opt){
       const hist=A.atr.slice(-100).slice().sort((x,y)=>x-y),med=hist[hist.length>>1]||a,ratio=a/med,spike=(c[L-1].h-c[L-1].l)/a,volOK=ratio>=.6&&ratio<=1.8&&spike<=3;
       chk.push({k:'Volatility regime',ok:volOK,txt:`ATR ${ratio.toFixed(1)}x its 100-bar median, last candle ${spike.toFixed(1)} ATR`+(volOK?'':(ratio>1.8||spike>3)?': news-style spike, wait for it to settle':': too quiet, noise hunts the stop')});
       const n30=Math.min(30,L-1),net=Math.abs(c[L-1].c-c[L-1-n30].c);let path=0;for(let i=L-n30;i<L;i++)path+=Math.abs(c[i].c-c[i-1].c);
-      const er=path?net/path:0,flips=A.events.filter(e=>e.type==='CHoCH'&&e.idx>L-60).length,chopOK=er>=.2&&flips<=2;
-      chk.push({k:'Chop filter',ok:chopOK,txt:`Efficiency ${er.toFixed(2)} (needs ≥0.20), ${flips} CHoCH flips in 60 bars (max 2)`+(chopOK?'':': choppy, the direction keeps flipping')});
+      const er=path?net/path:0,flips=A.events.filter(e=>e.type==='CHoCH'&&e.idx>L-60).length,chopOK=er>=CH_ER&&flips<=CH_FL;
+      chk.push({k:'Chop filter',ok:chopOK,txt:`Efficiency ${er.toFixed(2)} (needs ≥${CH_ER}), ${flips} CHoCH flips in 60 bars (max ${CH_FL})`+(chopOK?'':': choppy, the direction keeps flipping')});
       chk.push({k:'Trend agrees',ok:A.trend===d,txt:A.trend===d?'Trade follows the trend of this timeframe':'Counter-trend on this timeframe: this is how direction gets faked'});
-      const poc2=d>0?entry<=vp.poc+.25*a:entry>=vp.poc-.25*a,am2=am.ph==='Accumulation'?false:(am.ph==='Trending'?A.trend===d:am.dir===d);
+      const poc2=d>0?entry<=vp.vah:entry>=vp.val,am2=am.ph==='Accumulation'?false:(am.ph==='Trending'?A.trend===d:am.dir===d);
       chk.push({k:'Value / AMD',ok:poc2&&am2,txt:am.ph==='Accumulation'?'Tight range around the POC: wait for the sweep, do not trade the middle':!poc2?`Entry is on the wrong side of the POC (${d>0?'long above value':'short below value'})`:!am2?`AMD phase ${am.ph} does not support this direction`:`AMD ${am.ph}, entry on the correct side of the POC`});
       if(!opt.bt){
         const nw=(($('#news')&&$('#news').value)||'').split(/[\s,;]+/).filter(x=>/^\d{1,2}:\d{2}$/.test(x)),dt=new Date(ts),um=dt.getUTCHours()*60+dt.getUTCMinutes(),hit=nw.find(x=>{const q=x.split(':').map(Number);return Math.abs(q[0]*60+q[1]-um)<=45});
@@ -1443,13 +1475,16 @@ function buildSignal(c,A,htfTrend,px,opt){
     }
     out.chk=chk;{const cg=chk.find(x=>x.k==='Chop filter');out.chop=!!(cg&&!cg.ok)}out.verified=chk.every(x=>x.ok);out.failed=(chk.find(x=>!x.ok)||{}).k||'';
     Object.assign(out,{sweep:swp,ev,fvg,react,tapped:ft>=0||pick.inZone,tapT:ft>=0?c[ft].t:null,fresh});
-    const pocOK=d>0?entry<=vp.poc+.25*a:entry>=vp.poc-.25*a,amOK=am.ph==='Accumulation'?false:(am.ph==='Trending'?A.trend===d:am.dir===d);
+    const pocOK=d>0?entry<=vp.vah:entry>=vp.val,amOK=am.ph==='Accumulation'?false:(am.ph==='Trending'?A.trend===d:am.dir===d);
     out.grade=pick.score>=7&&htfTrend===d&&out.rr>=2&&out.cr<=.1&&pocOK&&(!metal||amOK)?'A':pick.score>=6?'B':'C';
+    {const HARD=['HTF bias','Real structure shift','Order block','Costs & R:R','Candle movement','News blackout','Margin survival'];
+     chk.forEach(x=>{x.h=HARD.indexOf(x.k)>=0});out.hardOK=chk.every(x=>!x.h||x.ok);out.softList=chk.filter(x=>!x.h&&!x.ok).map(x=>x.k);out.softBad=out.softList.length;
+     out.tier=out.verified?'A':(out.hardOK&&out.softBad<=2&&(!metal||out.grade!=='C'))?'B':''}
     if(out.cr>.15){out.status='NO TRADE';out.sub='Spread+slippage is '+Math.round(out.cr*100)+'% of the stop distance: costs would eat the edge';out.entry=null}
     else if(metal&&(c[1].t-c[0].t)<9e5&&!(K&&!K.pend&&K.dir===out.dir)){out.status='NO TRADE';out.sub='Gold/Silver: below 15m the spread and noise burn small stops. Use 15m or higher';out.entry=null}
     else if(!opt.bt&&M&&moveBlock(M,d,K)){out.status='NO TRADE';out.sub='Candle movement ('+M.tf+'): '+moveBlock(M,d,K);out.entry=null;out.watch=true;out.failed='Candle movement'}
-    else if(vonly&&!opt.bt&&!out.verified){out.status='NO TRADE';out.sub='Not verified, possible fake. Failed: '+out.failed;out.entry=null;out.watch=true}
-    else if(($('#sniper').checked||metal)&&!opt.bt&&out.grade!=='A'){out.status='NO TRADE';out.sub='Grade '+out.grade+': needs score ≥7, HTF aligned, entry on the correct side of the POC'+(metal?', a clear AMD phase':'')+', R:R ≥ 2';out.entry=null;out.watch=true;out.failed='grade '+out.grade+' (needs A)'}
+    else if(vonly&&!opt.bt&&!out.tier){out.status='NO TRADE';out.sub='Not verified, possible fake. Failed: '+out.failed;out.entry=null;out.watch=true}
+    else if((($('#sniper').checked&&out.grade!=='A')||(metal&&out.grade==='C'))&&!opt.bt){out.status='NO TRADE';out.sub='Grade '+out.grade+': needs score ≥7, HTF aligned, entry on the correct side of the POC'+(metal?', a clear AMD phase':'')+', R:R ≥ 2';out.entry=null;out.watch=true;out.failed='grade '+out.grade+' (needs A)'}
     else{out.status=(d>0?'LONG':'SHORT')+' SETUP';out.sub=pick.inZone?'Active: price is inside the zone':'Pending: wait for retrace into the zone'}
   }else{
     out.status='NO TRADE';out.sub=pick.score>=3?'Partial confluence, wait for a cleaner setup':'No confluence, stand aside';
@@ -1825,12 +1860,12 @@ function renderGuide(){
   add('1 · Bias besar (searah, bukan range)',D!==0,bt);
   /* 2. Zona */
   if(D===0)add('2 · Zona OB/FVG terverifikasi',null,'Belum dievaluasi: bias belum ada');
-  else{const ok=sg.entry!=null&&sg.verified&&sg.dir===D;
-    add('2 · Zona OB/FVG terverifikasi',ok,ok?nm(D)+' zona @ '+fmt(sg.entry)+(sg.inZone?' · harga SUDAH di zona':sg.tapped?' · zona sudah di-retest':' · tunggu harga turun/naik ke zona'):sg.entry!=null&&sg.dir!==D?'Zona yang ada berlawanan dengan bias besar: abaikan':sg.watch?'Zona kandidat gagal: '+sg.failed:gdZoneHint(A,D,px,L))}
+  else{const ok=sg.entry!=null&&tierOK(sg)&&sg.dir===D;
+    add('2 · Zona OB/FVG terverifikasi',ok,ok?nm(D)+(sg.ob&&sg.ob.fz?' '+sg.ob.src:' zona')+' @ '+fmt(sg.entry)+(sg.tier==='B'?' · TIER B (lunak belum lolos: '+(sg.softList||[]).join(', ')+')':'')+(sg.inZone?' · harga SUDAH di zona':sg.tapped?' · zona sudah di-retest':' · tunggu harga turun/naik ke zona'):sg.entry!=null&&sg.dir!==D?'Zona yang ada berlawanan dengan bias besar: abaikan':sg.watch?'Zona kandidat gagal: '+sg.failed:gdZoneHint(A,D,px,L))}
   /* 3. Sweep + break */
   if(D===0)add('3 · Sweep likuiditas + break nyata',null,'Belum dievaluasi: bias belum ada');
   else{const sws=A.sweeps.filter(x=>x.dir===D&&L-1-x.idx<=30).pop(),ev=A.events.filter(e=>e.dir===D&&e.real&&L-1-e.idx<=40).pop();
-    add('3 · Sweep likuiditas + break nyata',!!sws&&!!ev,(sws?'Sweep '+sws.side+' '+(L-1-sws.idx)+' candle lalu':'Belum ada sweep searah')+' · '+(ev?ev.type+' nyata '+(L-1-ev.idx)+' candle lalu · volume '+ev.rv.toFixed(1)+'x, body '+ev.body.toFixed(1)+' ATR, close '+ev.cb.toFixed(2)+' ATR di luar level, efisiensi '+ev.er.toFixed(2):'belum ada break nyata (bukan fake)'))}
+    const fvOK=!!(sg.dir===D&&sg.fvg&&sg.fvg.cls!=='IF');add('3 · Sweep likuiditas + break nyata',!!ev&&(!!sws||fvOK),(sws?'Sweep '+sws.side+' '+(L-1-sws.idx)+' candle lalu':fvOK?'Tanpa sweep: displacement '+(sg.fvg.cls==='BA'?'Breakaway gap':'FVG')+' menggantikan':'Belum ada sweep searah')+' · '+(ev?ev.type+' nyata '+(L-1-ev.idx)+' candle lalu · volume '+ev.rv.toFixed(1)+'x, body '+ev.body.toFixed(1)+' ATR, close '+ev.cb.toFixed(2)+' ATR di luar level, efisiensi '+ev.er.toFixed(2):'belum ada break nyata (bukan fake)'))}
   /* 4. Konfirmasi */
   if(D===0)add('4 · Konfirmasi M5/M1 (reaksi atau CHoCH)',null,'Belum dievaluasi: bias belum ada');
   else{const a=sg.dir===D&&(sg.react||sg.conf===true),b=sc&&sc.state==='ENTRY'&&dirOf(sc)===D;
@@ -1844,7 +1879,7 @@ function renderGuide(){
   if(D!==0){
     if(sc&&sc.state==='ENTRY'&&dirOf(sc)===D&&sc.plan)pl={src:'Pro Scalping '+sc.tf,entry:sc.plan.entry,sl:sc.plan.sl,tp1:sc.plan.tp1,tp2:sc.plan.tp2,live:true};
     else if(sw&&sw.state==='ENTRY'&&sw.dom===D&&sw.plan)pl={src:'Pro Swing',entry:sw.plan.entry,sl:sw.plan.sl,tp1:sw.plan.t1,tp2:sw.plan.t2,live:true};
-    else if(sg.entry!=null&&sg.dir===D)pl={src:'SMC '+tf,entry:sg.entry,sl:sg.sl,tp1:sg.tp1,tp2:sg.tp2,live:false};
+    else if(sg.entry!=null&&sg.dir===D)pl={src:'SMC '+tf+(sg.ob&&sg.ob.fz?' · '+sg.ob.src:''),entry:sg.entry,sl:sg.sl,tp1:sg.tp1,tp2:sg.tp2,live:false};
   }
   /* 6. Modal */
   let R6=null;
@@ -1858,7 +1893,7 @@ function renderGuide(){
     add('7 · Pro Scalping & Pro Swing (validasi tambahan)',D===0?null:opp?false:agree?true:null,`Scalping: ${sc?sc.label:'–'} · Swing: ${sw?sw.label:'–'}`+(opp?' · ADA desk yang berlawanan: tahan':agree?'':' · desk netral, tidak memblokir'))}
   /* Audit anti-fake: semua gate engine + data segar, anti-kejar, backtest, governor, direction lock */
   const au=[];const aa=(k,ok,txt)=>au.push({k,ok,txt});
-  if(D!==0&&sg.dir===D&&sg.chk)sg.chk.forEach(x=>aa((x.n?x.n+' · ':'')+x.k,!!x.ok,x.txt));
+  if(D!==0&&sg.dir===D&&sg.chk)sg.chk.forEach(x=>aa((x.n?x.n+' · ':'')+(x.h===false?'(lunak) ':'')+x.k,x.ok?true:(x.h===false?null:false),x.txt));
   else aa('Gate SMC engine',null,D===0?'Belum dievaluasi: bias belum ada':'Belum ada kandidat zona searah bias');
   {const srcT=(($('#src')&&$('#src').textContent)||'').trim(),age=Date.now()-c[L-1].t-(TFMS[tf]||0),open=mkt(sym).open,old=open&&TFMS[tf]>=6e4&&age>3*TFMS[tf];
    aa('Data segar (feed live)',!(S.demo||old||/demo|cache|stale/i.test(srcT)),S.demo?'Data demo/kosong':old?'Candle terakhir '+proDur(age)+' lalu: feed basi':'Candle '+(open?'terbaru':'terakhir (pasar tutup)')+' · sumber: '+(srcT||'–').slice(0,40))}
@@ -1866,11 +1901,11 @@ function renderGuide(){
   {const e=edgeStat();aa('Edge backtest (aturan yang sama)',!e?null:e.s==='ok'?true:e.s==='bad'?false:null,!e?'Belum dijalankan (otomatis saat ada setup terverifikasi)':e.s==='ok'?e.n+' trade, '+Math.round(e.w/e.n*100)+'% menang, PF '+e.pf.toFixed(2)+', '+e.m.toFixed(2)+'R bersih':e.s==='bad'?'Replay RUGI: '+e.n+' trade, '+e.m.toFixed(2)+'R, PF '+e.pf.toFixed(2):'Sampel kecil ('+e.n+' trade): edge belum terbukti')}
   {const gv=govState();aa('Risk governor',!gv.paused,gv.paused?gv.msg:'Batas rugi harian / beruntun belum tercapai')}
   if(INFO(sym).cls==='metal'&&sg.entry!=null&&sg.dir===D){const lk=lockState(sg);aa('Direction lock (TF atas, logam lain, USD)',lk.pending?null:lk.locked,lk.pending?lk.msg:lk.locked?'Terkunci '+'★'.repeat(lk.stars)+'☆'.repeat(3-lk.stars):lk.msg)}
-  const red=au.filter(x=>x.ok===false).length,pend=au.filter(x=>x.ok===null).length,fr=!(D!==0&&sg.dir===D&&sg.chk)?['BELUM DINILAI','']:red===0&&pend<=1?['RENDAH','up']:red<=1?['SEDANG','warn']:['TINGGI','dn'];
+  const red=au.filter(x=>x.ok===false).length,pend=au.filter(x=>x.ok===null).length,fr=!(D!==0&&sg.dir===D&&sg.chk)?['BELUM DINILAI','']:red===0&&pend<=1?['RENDAH','up']:red===0&&pend<=3?['SEDANG','warn']:red<=1?['SEDANG','warn']:['TINGGI','dn'];
   /* keputusan */
   const bad=S.demo||/demo|cache|stale/i.test(($('#src')&&$('#src').textContent)||''),na7=st[6].ok===null,tot=na7?6:7,sOK=st.every((x,i)=>x.ok===true||(i===6&&x.ok===null)),all=sOK&&red===0,f=st.findIndex((x,i)=>x.ok!==true&&!(i===6&&x.ok===null));
   let cls='',t='',s='';
-  if(all){cls=D>0?'up':'dn';t=`ENTRY ${nm(D)} SEKARANG · ${pl.src}`;s='Semua langkah dan audit anti-fake lolos. Lot 0.01, 1 posisi, pasang SL & TP di bawah. Setelah +1R geser SL ke titik masuk.'}
+  if(all){cls=D>0?'up':'dn';const tb=sg.tier==='B'&&/^SMC/.test(pl.src);t=`ENTRY ${nm(D)} SEKARANG · ${pl.src}${tb?' · TIER B':''}`;s=tb?'Gate keras dan audit lolos; '+sg.softBad+' gate lunak belum ('+(sg.softList||[]).join(', ')+'). Lot minimum, 1 posisi, jangan tambah. Setelah +1R geser SL ke titik masuk.':'Semua langkah dan audit anti-fake lolos. Lot 0.01, 1 posisi, pasang SL & TP di bawah. Setelah +1R geser SL ke titik masuk.'}
   else if(sOK&&red>0){cls='warn';t='TUNGGU · '+tot+'/'+tot+' lolos tetapi audit anti-fake gagal ('+red+')';s='Gagal: '+au.filter(x=>x.ok===false).map(x=>x.k).join(' · ')+'. Setup ini berisiko fake, jangan entry.'}
   else if(f===0){t='JANGAN TRADE · bias belum jelas';s='D1/4H belum searah atau range. Cek lagi saat candle 4H berikutnya close.'}
   else{cls='warn';const n=st.filter(x=>x.ok===true).length,act=['','Pasang alert di zona; jangan entry sebelum harga masuk.','Harga belum sweep + break nyata: tunggu, jangan dikejar.','Tunggu satu candle reaksi menutup keluar zona atau CHoCH di M5/M1.','Tunggu jam London / New York dan bebas berita.','SL terlalu lebar untuk modal ini: lewati, atau pakai akun cent.','Tunggu desk Pro Scalping / Pro Swing searah.'][f]||'';
@@ -1936,11 +1971,11 @@ async function load(force){
   if(tok!==S.tok)return;const lc=S.candles[S.candles.length-1],pc=data[Math.max(0,data.length-25)].c,chg=(lc.c-pc)/pc*100;S._pc=pc;
   $('#px').innerHTML=`${fmt(lc.c)} <span class="${chg>=0?'up':'dn'}" style="font-size:12px">${chg>=0?'+':''}${chg.toFixed(2)}%</span>`;
   const key=sym+tf+S.sig.status+'|'+(S.sig.entry!=null?fmt(S.sig.entry):'')+(S.sig.conf?'|C':'')+(S.sig.react?'|R':'');
-  if(S.lastKey!==null&&key!==S.lastKey){const m=`${sym} ${tf}: ${S.sig.status}${S.sig.entry!=null?' @ '+fmt(S.sig.entry):''}`;log(m);if(S.sig.entry!=null&&S.sig.verified)notify(m)}
+  if(S.lastKey!==null&&key!==S.lastKey){const m=`${sym} ${tf}: ${S.sig.status}${S.sig.entry!=null?' @ '+fmt(S.sig.entry):''}`;log(m);if(S.sig.entry!=null&&tierOK(S.sig))notify(m)}
   else if(S.lastKey===null)log(`Loaded ${sym} ${tf}: ${S.sig.status}`);
   S.lastKey=key;S.offset=Math.min(S.offset,Math.max(0,data.length-20));try{renderPanel()}catch(e){log('panel: '+(e&&e.message))}draw();
-  if(S.sig.entry!=null&&S.sig.verified&&!S.demo)autoBT(data,n,tf,sym,()=>tok!==S.tok);
-  if(live&&S.sig.entry!=null&&S.sig.verified&&INFO(sym).cls==='metal')runMetals();
+  if(S.sig.entry!=null&&tierOK(S.sig)&&!S.demo)autoBT(data,n,tf,sym,()=>tok!==S.tok);
+  if(live&&S.sig.entry!=null&&tierOK(S.sig)&&INFO(sym).cls==='metal')runMetals();
   if(live&&INFO(sym).cls==='metal')swingRun();else renderSw();
   autoJourney(data,n,tf,sym,()=>tok!==S.tok);
   fwTick(data,sym,tf);
@@ -2059,12 +2094,13 @@ function gdEval(r){
     const prog=s.tp1!=null&&s.tp1!==s.entry?(pxv-s.entry)/(s.tp1-s.entry):0;if(prog>=.5)return no('sudah lebih dari 50% menuju TP1');
     const chk=s.chk||[],bad=chk.filter(x=>!x.ok).length,tot=chk.length;
     let cat=null;
-    if(s.verified&&(s.inZone||s.tapped)&&open)cat='AKTIF';
-    else if((s.verified||bad<=1)&&!s.inZone&&(s.dist==null||s.dist<=3))cat='POTENSIAL';
-    if(!cat)return no(s.verified?'zona belum dekat atau pasar tutup':'lebih dari satu gate SMC gagal');
+    const tok=tierOK(s);
+    if(tok&&(s.inZone||s.tapped)&&open)cat='AKTIF';
+    else if((tok||bad<=1)&&!s.inZone&&(s.dist==null||s.dist<=3))cat='POTENSIAL';
+    if(!cat)return no(tok?'zona belum dekat atau pasar tutup':'gate keras gagal atau lebih dari 2 gate lunak gagal');
     const conf=!!(s.react||s.conf===true),ssq=(()=>{try{const q=session(r.sym)[1];return q==='up'?5:q===''?3:0}catch(e){return 3}})();
     const sc=Math.round(30*(tot?(tot-bad)/tot:0)+20*Math.max(0,1-dep/.55)+15*(cat==='AKTIF'?1:Math.max(0,1-(s.dist==null?0:s.dist)/3))+(conf?10:0)+10*Math.min((s.rr1||0)/3,1)+5*Math.max(0,1-prog/.5)+10*(1-Math.min((s.cr||0)/.1,1))+ssq);
-    return{pick:{cat,dir:d,dep,pct,prog,ok:tot-bad,total:tot,bad,verified:!!s.verified,conf,dist:s.dist,open,score:sc,grade:sc>=75?'A':sc>=60?'B':'C',cl:gdCluster(r.sym,d),
+    return{pick:{cat,dir:d,dep,pct,prog,ok:tot-bad,total:tot,bad,verified:!!s.verified,tier:s.tier||'',conf,dist:s.dist,open,score:sc,grade:sc>=75?'A':sc>=60?'B':'C',cl:gdCluster(r.sym,d),
       lbl:Math.round(pct*100)+'% range · '+(dep<=.5?(d>0?'diskon':'premium'):'mendekati 50%')},why:''};
   }catch(e){return no('error: '+(e&&e.message))}
 }
@@ -2079,7 +2115,7 @@ function gdCluster(sym,d){
   return u+d;
 }
 function gpAnnotate(arr){const best={};arr.forEach(x=>{const b=best[x.g.cl];if(!b||x.g.score>b.g.score)best[x.g.cl]=x});arr.forEach(x=>{x.g.corr=best[x.g.cl]!==x;x.g.lead=best[x.g.cl].r.sym})}
-const gpMsg=r=>{const g=r._gp||gdPick(r);return g?`${r.sym} ${g.cat} ${g.dir>0?'BUY':'SELL'} · skor ${g.grade}${g.score} · ${g.lbl} · gate ${g.ok}/${g.total}${r.sg.entry!=null?' @ '+fmt(r.sg.entry,r.sym):''}`:r.sym};
+const gpMsg=r=>{const g=r._gp||gdPick(r);return g?`${r.sym} ${g.cat} ${g.dir>0?'BUY':'SELL'} · skor ${g.grade}${g.score} · ${g.lbl} · gate ${g.ok}/${g.total}${g.tier==='B'?' · TIER B':''}${r.sg.entry!=null?' @ '+fmt(r.sg.entry,r.sym):''}`:r.sym};
 const gpSort=(a,b)=>(a.g.cat==='AKTIF'?0:1)-(b.g.cat==='AKTIF'?0:1)||b.g.score-a.g.score;
 const gpList=()=>{const l=(S.scan||[]).map(r=>({r,g:gdPick(r)})).filter(x=>x.g);gpAnnotate(l);return l.sort(gpSort)};
 const gpTag=g=>` <small class="${g.cat==='AKTIF'?(g.dir>0?'up':'dn'):'warn'}">${g.cat==='AKTIF'?'AKTIF':'POTENSIAL'} ${g.dir>0?'▲':'▼'} ${g.grade}${g.score}${g.corr?' · korelasi':''}</small>`;
@@ -2273,7 +2309,7 @@ function walk(c,from,d,sl,tp,entry,risk,slOnlyFirst){
   return null;
 }
 async function runBT(c,n,tf,sym,abort){
-  const K={'5m':12,'15m':16,'1h':4,'4h':6,'1d':5}[tf]||4,R={A:[],B:[],C:[],V:[],VC:[]};let i=150,cnt=0;
+  const K={'5m':12,'15m':16,'1h':4,'4h':6,'1d':5}[tf]||4,R={A:[],B:[],C:[],V:[],VC:[],TB:[]};let i=150,cnt=0;
   while(i<c.length-3){
     if(++cnt%10===0){await sleep(0);if(abort&&abort())return null}
     const sub=c.slice(0,i+1),A=analyze(sub,n),hb=agg(sub,K),h=hb.length>=30?analyze(hb,n).trend:null,sg=buildSignal(sub,A,h,undefined,{bt:true,sym});
@@ -2288,6 +2324,7 @@ async function runBT(c,n,tf,sym,abort){
     const w=walk(c,f,d,sg.sl,sg.tp1,sg.entry,risk,true);
     if(!w)break;
     const r=w.r-sg.cr;R[sg.grade].push(r);
+    if(sg.tier==='B')R.TB.push(r);
     if(sg.verified){
       R.V.push(r);
       let cj=-1;
@@ -2312,7 +2349,7 @@ async function backtest(){
   S.btc[key]={R,V:stats(R.V)};
   const row=(g,a)=>{const x=stats(a);if(!x.n)return`<tr style="cursor:default"><td>${g}</td><td>0</td><td colspan="4">–</td></tr>`;return`<tr style="cursor:default"><td>${g}</td><td>${x.n}</td><td>${Math.round(x.w/x.n*100)}% <span class="warn">(≥${Math.round(x.lo*100)}%)</span></td><td class="${x.m>=0?'up':'dn'}">${x.m.toFixed(2)}R</td><td>${x.pf.toFixed(2)}</td><td>${x.dd.toFixed(1)}R</td></tr>`};
   const all=[...R.A,...R.B,...R.C],sp=INFO(S.sym,c[c.length-1].c).spr;
-  $('#btOut').innerHTML=(S.demo?'<div class="hint"><b class="warn">DEMO data: this replay is not a real market.</b></div>':'')+`<table><thead><tr><th>Setup</th><th>Trades</th><th>Win (95% low)</th><th>Net exp.</th><th>PF</th><th>Max DD</th></tr></thead><tbody>${row('Grade A',R.A)}${row('Grade B',R.B)}${row('Grade C',R.C)}${row('All',all)}${row('A+ Verified · limit',R.V)}${row('A+ Verified · confirmed',R.VC)}</tbody></table><div class="hint">${R.V.length<30?'<b class="warn">Under 30 verified trades: not statistically meaningful.</b> ':''}Net of spread+slippage (assumed spread ${fmt(sp)}, ×1.2). Replay sees only data up to each bar (no look-ahead). Limit fill at the zone; plan cancelled if price closes through the OB or hits TP1 before filling; SL is checked before TP inside a bar and TP is not credited on the fill bar; exit at TP1, no partials or trailing. "Confirmed" waits for a rejection candle and enters at its close. HTF bias is approximated from aggregated bars.${INFO(S.sym).cls==='metal'?' Metals: session (by candle time), volatility, chop, trend and value gates are replayed; the cross-asset direction lock, news and margin checks cannot be replayed.':''} Past replay does not guarantee future results; test several symbols and timeframes.</div>`;
+  $('#btOut').innerHTML=(S.demo?'<div class="hint"><b class="warn">DEMO data: this replay is not a real market.</b></div>':'')+`<table><thead><tr><th>Setup</th><th>Trades</th><th>Win (95% low)</th><th>Net exp.</th><th>PF</th><th>Max DD</th></tr></thead><tbody>${row('Grade A',R.A)}${row('Grade B',R.B)}${row('Grade C',R.C)}${row('All',all)}${row('A+ Verified · limit',R.V)}${row('Tier B · gate keras lolos',R.TB||[])}${row('A+ Verified · confirmed',R.VC)}</tbody></table><div class="hint">${R.V.length<30?'<b class="warn">Under 30 verified trades: not statistically meaningful.</b> ':''}Net of spread+slippage (assumed spread ${fmt(sp)}, ×1.2). Replay sees only data up to each bar (no look-ahead). Limit fill at the zone; plan cancelled if price closes through the OB or hits TP1 before filling; SL is checked before TP inside a bar and TP is not credited on the fill bar; exit at TP1, no partials or trailing. "Confirmed" waits for a rejection candle and enters at its close. HTF bias is approximated from aggregated bars.${INFO(S.sym).cls==='metal'?' Metals: session (by candle time), volatility, chop, trend and value gates are replayed; the cross-asset direction lock, news and margin checks cannot be replayed.':''} Past replay does not guarantee future results; test several symbols and timeframes.</div>`;
   renderPanel();
 }
 $('#bt').addEventListener('click',backtest);
@@ -2552,7 +2589,7 @@ async function tfRun(){
         const px=d.px!=null?d.px:d[d.length-1].c,L=d.length,f=x=>fmt(x,sym),a=A.atr[L-1],bs=[S.M,S.K,S.cur,S.demo];let sg,K;
         S.cur=sym;S.demo=false;try{sg=buildSignal(d,A,ht,px,{sym});K=crtFor(d,{sym,bt:true})}finally{S.M=bs[0];S.K=bs[1];S.cur=bs[2];S.demo=bs[3]}
         const nm=sym.replace('/',' '),hit=[];
-        if(sg.entry!=null&&sg.verified&&(sg.inZone||sg.dist<=2))hit.push({kind:'SMC',dir:sg.dir,key:`${sym}|${tf}|SMC|${sg.dir}|${f(sg.entry)}`,
+        if(sg.entry!=null&&tierOK(sg)&&(sg.inZone||sg.dist<=2))hit.push({kind:'SMC',dir:sg.dir,key:`${sym}|${tf}|SMC|${sg.dir}|${f(sg.entry)}`,
           txt:`${nm} ${tf} ${sg.dir>0?'BUY':'SELL'} early entry, SMC. Zone ${f(sg.entry)}${sg.inZone?', price is in the zone':', '+sg.dist.toFixed(1)+' ATR away'}. SL ${f(sg.sl)}, TP1 ${f(sg.tp1)}. Wait for the reaction candle.`});
         if(K&&!K.pend&&L-1-K.sw<=12&&(K.dir>0?(px<K.mid&&px>K.ext):(px>K.mid&&px<K.ext))){
           const risk=Math.abs(px-K.ext)+.25*a,rr=Math.abs(K.mid-px)/risk;
@@ -2655,7 +2692,7 @@ function recoBuild(o){
   const {t,sg,tr,htf,M,A,c,vd,macro}=o,px=o.px!=null?o.px:c[c.length-1].c,a=A.atr[A.atr.length-1],d=sg.dir||0,dn=d>0?'LONG':'SHORT',p=sg.plan||null,live=sg.entry!=null,sym=S.sym,R=ROLE[t]||['',''],f=x=>fmt(x,sym),gv=govState();
   const fails=(sg.chk||[]).filter(x=>!x.ok),al=!!(macro&&macro.dir&&d===macro.dir);
   let st='none';
-  if(live&&sg.verified)st=sg.inZone?((sg.react||sg.conf===true)?'ready':'zone'):sg.dist<=1.5?'near':'wait';else if(live)st='unver';else if(p)st='watch';
+  if(live&&tierOK(sg))st=sg.inZone?((sg.react||sg.conf===true)?'ready':'zone'):sg.dist<=1.5?'near':'wait';else if(live)st='unver';else if(p)st='watch';
   const act4=['ready','zone','near','wait'].includes(st),blk=act4&&(vd?!/^(ENTRY POINT|IN ZONE|VERIFIED ZONE)/.test(vd.t):gv.paused),bmsg=vd?vd.s:gv.msg;
   if(blk)st='blocked';
   const H={ready:[dn+' · ENTRY READY',d>0?'up':'dn'],zone:[dn+' · IN ZONE, WAIT TRIGGER','warn'],near:[dn+' · SET LIMIT, PRICE NEAR','warn'],wait:[dn+' · WAIT FOR RETRACE','warn'],unver:['UNVERIFIED '+dn+' · DO NOT TRADE','warn'],watch:['WATCH '+dn+' ZONE · NO ENTRY','warn'],none:['STAND ASIDE',''],blocked:[vd?vd.t:'PAUSED · RISK GOVERNOR','dn']}[st];
@@ -2801,7 +2838,7 @@ function microReco(r){
   if(c.stops<3)why.push(`only ${c.stops} stops to −50% of the balance`);
   const sum=`−$${c.loss.toFixed(2)} (${c.pct.toFixed(0)}%) · TP1 ${c.net1>=0?'+':''}${c.net1.toFixed(1)}R`,fin=o=>Object.assign(o,{P,c,dir:P.dir});
   if(why.length)return fin(mk('SKIP','dn','skip · '+why[0],'Does not pass for a $'+bal+' account: '+why.join('; ')));
-  if(P.src==='SMC'&&!s.verified)return fin(mk('WATCH','warn','watch · not verified: '+(s.failed||'gates'),'Possible fake: fails '+s.failed));
+  if(P.src==='SMC'&&!tierOK(s))return fin(mk('WATCH','warn','watch · not verified: '+(s.failed||'gates'),'Possible fake: fails '+s.failed));
   if(r.h!=null&&r.h!==P.dir)return fin(mk('SKIP','dn','skip · against the higher timeframe','Counter-trend setups are the most common fakes.'));
   if(!act)return fin(mk('WAIT','warn','wait · off-session, spreads widen · '+sum));
   let v,cls=P.dir>0?'up':'dn';
