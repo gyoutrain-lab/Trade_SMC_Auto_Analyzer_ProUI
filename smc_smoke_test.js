@@ -14,7 +14,7 @@ Object.assign(sb,{scrollTo(){},scroll(){},open(){},alert(){},confirm:()=>false,p
 const ctx=vm.createContext(sb);
 let code=blocks[1];
 // expose internals
-code+=`\n;globalThis.__T={analyze,buildSignal,runBT,S,stats,edgeStat};if(typeof btFunnel!=='undefined'){__T.btFunnel=btFunnel;__T.btWF=btWF}`;
+code+=`\n;globalThis.cleanBars=typeof cleanBars!=="undefined"?cleanBars:null;globalThis.__T={analyze,buildSignal,runBT,S,stats,edgeStat};if(typeof btFunnel!=='undefined'){__T.btFunnel=btFunnel;__T.btWF=btWF}`;
 try{vm.runInContext(code,ctx,{timeout:20000})}catch(e){console.log('LOAD ERR',e.message.slice(0,200));}
 const T=sb.__T;if(!T){console.log('no exports');process.exit(1)}
 // synthetic XAU 15m: trending legs + pullbacks + noise (NOT real data)
@@ -29,4 +29,18 @@ function gen(n,seed){let x=seed,r=()=>{x=(x*1664525+1013904223)%4294967296;retur
   console.log('seed',seed,'fills(A+B+C)',R.A.length+R.B.length+R.C.length,'tierA/verified',R.V.length,'tierB',(R.TB||[]).length,'pts',F.n,'cand',F.cand,'A',F.ver,'B',F.tb,'fill',F.fill,'trades',st.n,'exp',st.m.toFixed(2),'| topfail',Object.entries(F.fail).sort((a,b)=>b[1]-a[1]).slice(0,3).map(e=>e[0]+':'+e[1]).join(','));
   try{if(!T.btFunnel)throw new Error("n/a in orig");const h=T.btFunnel(F,c.length)+T.btWF(R.V);console.log(' html ok',h.length)}catch(e){console.log(' html ERR',e.message)}
  }
+})();
+(async()=>{const cb=vm.runInContext('typeof cleanBars==="function"?cleanBars:null',ctx);if(!cb)return;
+ const mkc=(spike)=>{let p=174.3,t=Date.UTC(2026,11,5),o=[],x=5;const r=()=>{x=(x*1664525+1013904223)%4294967296;return x/4294967296};
+  for(let i=0;i<300;i++){const op=p,c=op+(r()-.5)*.3,h=Math.max(op,c)+r()*.12,l=Math.min(op,c)-r()*.12;o.push({t,o:op,h,l,c,v:1});p=c;t+=36e5}
+  if(spike){const k=o[o.length-1];k.l=171.64;k.h=176.6;k.c=176.3}return o};
+ const a=cb(mkc(false),'EUR/JPY','1h'),b=cb(mkc(true),'EUR/JPY','1h');
+ console.log('TAIL normal ->',JSON.stringify(a.tailSus),'| spike ->',JSON.stringify(b.tailSus),'| registry',JSON.stringify(cb.sus));
+})();
+(async()=>{const cb=vm.runInContext('typeof cleanBars==="function"?cleanBars:null',ctx);if(!cb||!cb.repair){return}
+ const mkc=m=>{let p=174.3,t=Date.UTC(2026,11,5),o=[],x=5;const r=()=>{x=(x*1664525+1013904223)%4294967296;return x/4294967296};
+  for(let i=0;i<300;i++){const op=p,c=op+(r()-.5)*.3,h=Math.max(op,c)+r()*.12,l=Math.min(op,c)-r()*.12;o.push({t,o:op,h,l,c,v:1});p=c;t+=36e5}
+  const k=o[o.length-1];if(m==='wick'){k.l=171.64}if(m==='close'){k.l=171.64;k.h=176.6;k.c=176.3}o.px=k.c;return o};
+ for(const m of ['none','wick','close']){const d=mkc(m);cb(d,'EUR/JPY','1h');const before=d.tailSus,px0=d.px;if(before)cb.repair(d,'EUR/JPY','1h');const k=d[d.length-1];
+  console.log('REPAIR',m,'| flagged:',JSON.stringify(before),'| after:',JSON.stringify(d.tailSus),'| last h/l/c',k.h.toFixed(2),k.l.toFixed(2),k.c.toFixed(2),'| px',px0.toFixed(2),'->',d.px.toFixed(2))}
 })();
