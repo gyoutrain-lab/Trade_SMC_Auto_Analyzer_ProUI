@@ -376,7 +376,7 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 </head>
 <body>
 <header>
-  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r42 · Tail-spike auto-repair · cross-feed · 7-step strip · Trade ticket · Walk-forward</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
+  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r43 · Evidence scorecard · shadow forward-test · Tail-spike repair · 7-step strip · Trade ticket · Walk-forward</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
   <input id="key" type="password" placeholder="Optional: Twelve Data key (backup only; every symbol runs keyless)" title="Stored only in this browser"><button id="testKey">Test key</button><input id="tik" type="password" autocomplete="off" placeholder="Optional: Tiingo key (cadangan screener jika Twelve Data habis)" title="Tersimpan hanya di browser ini. Daftar gratis: tiingo.com, lalu Account, API, Token (tiingo.com/account/api/token)"><button id="testTik" title="Uji key Tiingo dan cakupan data: FX, emas, crypto, saham (memakai sekitar 4 request dari jatah 50 per jam)">Test Tiingo</button><button id="netChk">Network check</button><select id="dsrc" class="adv" title="Where candles come from"><option value="auto">Source: Smart (MT5 Bridge if set, Twelve Data for FX/stocks if key, Tiingo when Twelve Data runs out, Binance for gold/crypto)</option><option value="td">Source: Twelve Data first (uses credits)</option><option value="ti">Source: Tiingo first (gratis, 50 request/jam)</option><option value="mt5">Source: MT5 Bridge only (EA lokal, tanpa fallback)</option><option value="free">Source: free feeds only</option></select><input id="kfp" class="adv" type="text" placeholder="Optional: feed Worker URL (Kraken/Yahoo relay)" title="Your own Cloudflare Worker, see feed-proxy.js" style="width:210px"><input id="tdp" type="text" placeholder="Optional: proxy URL (if Twelve Data is blocked)" title="Your own Cloudflare Worker URL; leave empty normally" style="width:190px"><input id="tip" type="text" placeholder="Optional: proxy URL (if Tiingo is blocked)" title="Hanya jika browser memblokir api.tiingo.com (CORS/ISP). Worker Anda harus meneruskan path dan query ke https://api.tiingo.com. Kosongkan normalnya." style="width:190px">
   <input id="sym" type="text" value="XAU/USD" list="symlist" title="Twelve Data symbol">
   <datalist id="symlist"><option>XAU/USD<option>XAG/USD<option>EUR/USD<option>GBP/USD<option>USD/JPY<option>AUD/USD<option>SPY<option>QQQ<option>GLD<option>AAPL<option>NVDA<option>BTC/USD<option>ETH/USD<option>GBP/JPY<option>EUR/JPY<option>USD/CAD<option>IWM<option>MSFT<option>TSLA</datalist>
@@ -1312,12 +1312,12 @@ async function autoJourney(data,n,tf,sym,abort){
   catch(e){S.jr=null}finally{if(S.jrBusy===key)S.jrBusy=null;renderJourney();draw()}
 }
 /* ===== Forward test + risk governor: every verified plan seen live is logged and tracked to its outcome (net of spread) ===== */
-const fwGet=()=>{try{return JSON.parse(store('fwlog')||'[]')}catch(e){return[]}},fwSet=a=>store('fwlog',JSON.stringify(a.slice(-300)));
+const fwGet=()=>{try{return JSON.parse(store('fwlog')||'[]')}catch(e){return[]}},fwSet=a=>store('fwlog',JSON.stringify(a.slice(-1000)));
 function fwTick(data,sym,tf){
   if(S.demo||S.mode!=='live')return;
   const a=fwGet(),g=S.sig,c=S.candles;let ch=false;
   if(g&&g.plan&&tierOK(g)&&g.entry!=null&&g.ob){const id=sym+'|'+tf+'|'+g.dir+'|'+data[g.ob.idx].t;
-    if(!a.some(x=>x.id===id)){a.push({id,tier:g.tier||'A',sym,tf,dir:g.dir,seen:Date.now(),plan:g.plan,ob:{top:g.ob.top,bot:g.ob.bot},cr:g.cr||0,r:null,st:null});ch=true}}
+    if(!a.some(x=>x.id===id)){a.push({id,tier:g.tier||'A',sym,tf,dir:g.dir,seen:Date.now(),plan:g.plan,ob:{top:g.ob.top,bot:g.ob.bot},cr:g.cr||0,r:null,st:null,soft:g.softList||[],mt5:/MT5/i.test(($('#src')&&$('#src').textContent)||'')});ch=true}}
   a.forEach(e=>{if(e.st||e.sym!==sym||e.tf!==tf)return;
     let li=-1;for(let i=c.length-1;i>=0;i--)if(c[i].t<=e.seen){li=i;break}
     if(li<0)return;const T=trackPlan({P:e.plan,d:e.dir,ob:e.ob,lockI:li},c);
@@ -1325,6 +1325,22 @@ function fwTick(data,sym,tf){
     else if(T.st==='cancel'||T.st==='missed'){e.st=T.st;e.r=null;e.ct=Date.now();ch=true}});
   if(ch)fwSet(a);renderGov();
 }
+/* r43: forward test bayangan untuk SEMUA pair hasil scan (bukan hanya chart aktif), dilacak ke hasil akhir dengan aturan yang sama */
+function fwScan(){if(S.demo||!S.scan||!S.scan.length)return;const a=fwGet(),tf=$('#scStyle').value;let ch=false;
+  S.scan.forEach(r=>{if(r.err||!r.sg||!r.sym)return;const D=S.D&&S.D[r.sym],g=r.sg;if(!D||D.stale||susOf(r.sym,tf))return;
+    if(g.plan&&tierOK(g)&&g.entry!=null&&g.ob&&D[g.ob.idx]){const id=r.sym+'|'+tf+'|'+g.dir+'|'+D[g.ob.idx].t;
+      if(!a.some(x=>x.id===id)){a.push({id,tier:g.tier||'A',sym:r.sym,tf,dir:g.dir,seen:Date.now(),plan:g.plan,ob:{top:g.ob.top,bot:g.ob.bot},cr:g.cr||0,r:null,st:null,soft:g.softList||[],mt5:/MT5/i.test(String(D.src||'')),shadow:1});ch=true}}});
+  a.forEach(e=>{if(e.st||e.tf!==tf)return;const D=S.D&&S.D[e.sym];if(!D||D.length<30)return;let li=-1;for(let i=D.length-1;i>=0;i--)if(D[i].t<=e.seen){li=i;break}if(li<0)return;
+    const T=trackPlan({P:e.plan,d:e.dir,ob:e.ob,lockI:li},D);
+    if(T.st==='sl'||T.st==='tp1be'||T.st==='tp2'){e.st=T.st;e.r=T.r-e.cr;e.ct=D[T.k].t;ch=true}else if(T.st==='cancel'||T.st==='missed'){e.st=T.st;e.r=null;e.ct=Date.now();ch=true}});
+  if(ch){fwSet(a);try{renderGov()}catch(e){}}}
+/* r43: kartu bukti hasil dengan kriteria statistik eksplisit */
+function evCard(){const a=govState().a,rs=a.map(e=>e.r),n=rs.length,s=stats(rs),sd=n>1?Math.sqrt(rs.reduce((p,x)=>p+(x-s.m)**2,0)/(n-1)):0,lo=n>1?s.m-1.96*sd/Math.sqrt(n):0,open=fwGet().filter(e=>!e.st).length,pf=n?Math.min(s.pf,9.99):0;
+  const gr=n<30?['BELUM ADA BUKTI','warn']:s.m<0?['EDGE NEGATIF','dn']:(n>=100&&s.m>.1&&lo>.05&&pf>=1.3)?['TERBUKTI (statistik)','up']:(n>=60&&s.m>0&&pf>=1.15)?['MENJANJIKAN','up']:['AWAL · belum meyakinkan','warn'];
+  const by=(f,lab)=>{const g1=a.filter(f),x=stats(g1.map(e=>e.r));return g1.length?`<div>${lab}</div><div>${g1.length} trade · ${x.m.toFixed(2)}R · PF ${Math.min(x.pf,9.99).toFixed(2)}</div>`:''};
+  const gt={};a.forEach(e=>(e.soft||[]).forEach(k=>{(gt[k]=gt[k]||[]).push(e.r)}));
+  const gl=Object.entries(gt).filter(([k,v])=>v.length>=5&&n-v.length>=5).map(([k,v])=>`${esc(k)}: gagal ${stats(v).m.toFixed(2)}R vs lolos ${stats(a.filter(e=>!(e.soft||[]).includes(k)).map(e=>e.r)).m.toFixed(2)}R`).slice(0,5);
+  return`<div data-evc class="ckh">BUKTI HASIL · forward test otomatis</div><div class="vd ${gr[1]}">${gr[0]}<small>${n}/100 trade selesai · ${open} berjalan · expectancy bersih ${s.m.toFixed(2)}R (batas bawah 95%: ${lo.toFixed(2)}R) · PF ${n?pf.toFixed(2):'–'} · win ${n?Math.round(s.w/n*100):0}% (≥${Math.round(s.lo*100)}%) · maks DD ${s.dd.toFixed(1)}R</small></div><div class="kv">${by(e=>e.tier==='A','Tier A (semua gate)')}${by(e=>e.tier==='B','Tier B')}${by(e=>e.mt5===true,'Harga MT5')}${by(e=>e.mt5===false,'Harga non-MT5')}</div>${gl.length?`<div class="hint">Per gate lunak, rata-rata R: ${gl.join(' · ')}. Gate yang gagal namun hasilnya tidak lebih buruk layak dilonggarkan; yang jelas lebih buruk, pertahankan.</div>`:''}<div class="hint">TERBUKTI butuh ≥100 trade, expectancy &gt;0,1R, batas bawah 95% &gt;0,05R dan PF ≥1,3. Log mencakup semua pair hasil scan dan hanya jalan selama app terbuka.</div>`}
 function govState(){
   const a=fwGet().filter(e=>e.r!=null).sort((x,y)=>x.ct-y.ct),d0=new Date().setUTCHours(0,0,0,0),today=a.filter(e=>e.ct>=d0).reduce((p,e)=>p+e.r,0);
   let streak=0;for(let i=a.length-1;i>=0&&a[i].r<0;i--)streak++;
@@ -1337,7 +1353,7 @@ function govState(){
 /* bootstrap Monte Carlo: resamples real R results to estimate drawdown risk at the chosen risk per trade */
 function mc(rs,rp,N,SIM){let d20=0,d30=0;const fin=[];for(let s=0;s<SIM;s++){let eq=1,pk=1,dd=0;for(let i=0;i<N;i++){eq*=1+rp/100*rs[Math.random()*rs.length|0];if(eq>pk)pk=eq;dd=Math.max(dd,1-eq/pk);if(eq<.05)break}if(dd>=.2)d20++;if(dd>=.3)d30++;fin.push(eq)}fin.sort((x,y)=>x-y);return{p20:d20/SIM,p30:d30/SIM,med:fin[SIM>>1],lo:fin[Math.floor(SIM*.05)]}}
 function renderGov(){
-  const el=$('#gvOut');if(!el)return;
+  const el=$('#gvOut');if(!el)return;setTimeout(()=>{try{const e2=$('#gvOut');if(e2&&!e2.querySelector('[data-evc]'))e2.insertAdjacentHTML('afterbegin',evCard())}catch(x){}},0);
   const g=govState(),s=g.s,all=fwGet(),open=all.filter(e=>!e.st).length,rp=+$('#risk').value||1;
   let h=`<div class="vd ${g.paused?'dn':'up'}">${g.paused?'RISK GOVERNOR · TRADING PAUSED':'RISK GOVERNOR · TRADING ALLOWED'}<small>${g.paused?esc(g.msg):`Today ${g.today.toFixed(2)}R (limit −${g.mdl}R) · losing streak ${g.streak} (limit ${g.mcl})`}</small></div>`;
   h+=`<div class="ckh">Forward test · verified plans seen live, net of spread</div>`;
@@ -2236,6 +2252,7 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
 {[['scExec','1'],['gdCompact','0'],['mt5Req','0']].forEach(([id,df])=>{const e=$('#'+id);if(!e)return;const v=store('o_'+id);e.checked=v==null?df==='1':v==='1';e.addEventListener('change',()=>{store('o_'+id,e.checked?'1':'0');try{renderGuide()}catch(x){}})})}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-tk]');if(!b)return;const t=b.dataset.tk,ok=()=>toast('Tiket tersalin. Cek ulang angka di MT5 sebelum kirim.'),fb=()=>{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');ok()}catch(x){toast('Gagal menyalin')}a.remove()};navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(t).then(ok,fb):fb()});
 function renderScan(){
+  try{fwScan()}catch(e){}
   const rank=r=>r.err?-1:rankParts(r.sg).total;
   const rows=[...S.scan].sort((a,b)=>rank(b)-rank(a)),allv=$('#scAll')&&$('#scAll').checked,pk=new Map();rows.forEach(r=>{const g=gdPick(r);if(g)pk.set(r,g)});gpAnnotate([...pk].map(([r,g])=>({r,g})));
   const vis=allv?rows:rows.filter(r=>pk.has(r)).sort((a,b)=>gpSort({g:pk.get(a)},{g:pk.get(b)}));
