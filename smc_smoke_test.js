@@ -44,3 +44,8 @@ function gen(n,seed){let x=seed,r=()=>{x=(x*1664525+1013904223)%4294967296;retur
  for(const m of ['none','wick','close']){const d=mkc(m);cb(d,'EUR/JPY','1h');const before=d.tailSus,px0=d.px;if(before)cb.repair(d,'EUR/JPY','1h');const k=d[d.length-1];
   console.log('REPAIR',m,'| flagged:',JSON.stringify(before),'| after:',JSON.stringify(d.tailSus),'| last h/l/c',k.h.toFixed(2),k.l.toFixed(2),k.c.toFixed(2),'| px',px0.toFixed(2),'->',d.px.toFixed(2))}
 })();
+(async()=>{const g=vm.runInContext('typeof evCard==="function"?evCard:null',ctx);if(!g)return;
+ const rows=[];let x=3;const r=()=>{x=(x*1664525+1013904223)%4294967296;return x/4294967296};
+ for(let i=0;i<120;i++){const win=r()<.45;rows.push({id:'t'+i,tier:i%3?'A':'B',sym:'XAU/USD',tf:'15m',dir:1,seen:i,ct:i+1,r:win?1.6:-1,st:win?'tp2':'sl',soft:i%4===0?['Value / AMD']:[],mt5:i%2===0})}
+ vm.runInContext('store("fwlog",'+JSON.stringify(JSON.stringify(rows))+')',ctx);
+ const h=g();console.log('EVCARD',h.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').slice(0,330))})();
