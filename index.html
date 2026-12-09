@@ -839,14 +839,22 @@ function cleanBars(d,sym,tf){
 /* r42: deteksi + perbaikan anomali di 3 candle terakhir. Urutan: (1) tandai, (2) bandingkan dengan feed gratis lain, (3) bila tidak ada pembanding, perbaiki di tempat. */
 cleanBars.m0=d=>{const q=d.slice(-200,-3).map(x=>x.h-x.l).sort((a,b)=>a-b);return q[q.length>>1]||0};
 cleanBars.tail=function(d,sym,tf){const L=d.length,m0=cleanBars.m0(d),kk=sym+'|'+tf;let why='';
-  if(m0>0)for(let i=L-3;i<L&&!why;i++){const k=d[i],pc=d[i-1].c,wk=Math.max(k.h-Math.max(k.o,k.c),Math.min(k.o,k.c)-k.l);
+  /* r43: candle yang SEDANG BERJALAN (d.lv) disimpan terpisah dari array d, jadi dulu lolos dari filter ini (penyebab candle raksasa di chart). Sekarang diperiksa juga. */
+  if(m0>0&&d.lv&&L&&!(typeof TFMS!=='undefined'&&TFMS[tf]&&d.lv.t-d[L-1].t>2.5*TFMS[tf])){const k=d.lv,pc=d[L-1].c,bt=Math.max(k.o,k.c),bb=Math.min(k.o,k.c),wk=Math.max(k.h-bt,bb-k.l);
+    if(k.fx)why='candle live diperbaiki, harga belum terverifikasi';else if(wk>6*m0)why='wick live '+Math.round(wk/m0)+'x range normal';else if(Math.abs(k.c-pc)>8*m0||Math.abs(k.o-pc)>8*m0)why='lonjakan live '+Math.round(Math.max(Math.abs(k.c-pc),Math.abs(k.o-pc))/m0)+'x range normal'}
+  if(m0>0&&!why)for(let i=L-3;i<L&&!why;i++){const k=d[i],pc=d[i-1].c,wk=Math.max(k.h-Math.max(k.o,k.c),Math.min(k.o,k.c)-k.l);
     if(k.fx)why='candle diperbaiki, harga belum terverifikasi';else if(wk>6*m0)why='wick '+Math.round(wk/m0)+'x range normal';else if(Math.abs(k.c-pc)>8*m0)why='lonjakan '+Math.round(Math.abs(k.c-pc)/m0)+'x range normal'}
   cleanBars.sus=cleanBars.sus||{};if(why)cleanBars.sus[kk]=why;else delete cleanBars.sus[kk];d.tailSus=why;return why};
 cleanBars.repair=function(d,sym,tf){const L=d.length,m0=cleanBars.m0(d);if(!(m0>0))return;let hard=0,n=0;
   for(let i=L-3;i<L;i++){const k=d[i],pc=d[i-1].c;
     if(Math.abs(k.c-pc)>8*m0){k.o=k.h=k.l=k.c=pc;k.v=0;k.fx=1;hard++;n++}
     else{const bt=Math.max(k.o,k.c),bb=Math.min(k.o,k.c);if(k.h-bt>6*m0){k.h=bt+m0;n++}if(bb-k.l>6*m0){k.l=bb-m0;n++}}}
-  if(d.px!=null&&Math.abs(d.px-d[L-1].c)>8*m0)d.px=d[L-1].c;
+  if(d.lv&&!(typeof TFMS!=='undefined'&&TFMS[tf]&&d.lv.t-d[L-1].t>2.5*TFMS[tf])){const k=d.lv,pc=d[L-1].c;
+    if(Math.abs(k.c-pc)>8*m0||Math.abs(k.o-pc)>8*m0){k.o=k.h=k.l=k.c=pc;k.v=0;k.fx=1;hard++;n++}
+    else{const bt=Math.max(k.o,k.c),bb=Math.min(k.o,k.c);if(k.h-bt>6*m0){k.h=bt+m0;n++}if(bb-k.l>6*m0){k.l=bb-m0;n++}}
+    d.px=d.lv.c}
+  else if(d.px!=null&&Math.abs(d.px-d[L-1].c)>8*m0)d.px=d[L-1].c;
+  if(d.px!=null&&d.lv==null&&Math.abs(d.px-d[L-1].c)>8*m0)d.px=d[L-1].c;
   if(n)try{log(sym+' '+tf+': '+n+' anomali di candle terakhir diperbaiki otomatis (feed '+(d.src||'?')+'), tidak ada feed pembanding. '+(hard?'Harga belum terverifikasi: entry ditahan sampai 3 candle berikutnya.':'Wick dipotong, body tetap.'))}catch(e){}
   cleanBars.tail(d,sym,tf)};
 {const w=f=>async function(){let r=await f.apply(this,arguments);const sym=arguments[0],tf=arguments[1];r=cleanBars(r,sym,tf);
@@ -3422,7 +3430,10 @@ async function lvRetryLoop(){
   for(const E of Object.values(LVS)){if(!E.ready)continue;for(const t of Object.keys(E.miss)){try{const d=await tdS(E.sym,t);if(E.dead)break;E.L[t]=lvMake(t,d);delete E.miss[t]}catch(e){E.miss[t]=e.message}}}
 }
 function lvTick(E,p,ms){
-  if(!E.ready||!(p>0))return;E.px=p;E.pxT=Date.now();E.tk++;
+  if(!E.ready||!(p>0))return;
+  /* r43: tolak tick liar (> 8x median range TF terkecil dari harga terakhir) agar tidak membuat wick/candle raksasa */
+  try{const t0=Object.keys(E.L)[0],L0=E.L[t0];if(L0&&L0.d.length>30){const q=L0.d.slice(-120).map(x=>x.h-x.l).sort((a,b)=>a-b),m=q[q.length>>1]||0;if(m>0&&Math.abs(p-L0.lv.c)>8*m){E.bad=(E.bad||0)+1;if(E.bad<3)return}else E.bad=0}}catch(e){}
+  E.px=p;E.pxT=Date.now();E.tk++;
   for(const t in E.L){const L=E.L[t],per=TFMS[t];
     if(ms>=L.lv.t+per){const k=Math.floor((ms-L.lv.t)/per);L.d.push({...L.lv});if(L.d.length>900)L.d.shift();L.lv={t:L.lv.t+k*per,o:p,h:p,l:p,c:p,v:0};L.dirty=true}
     else{if(p>L.lv.h)L.lv.h=p;if(p<L.lv.l)L.lv.l=p;L.lv.c=p}}
