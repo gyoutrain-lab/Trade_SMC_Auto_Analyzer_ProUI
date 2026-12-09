@@ -15,6 +15,8 @@ MT5 (EA SMC_Bridge.mq5) ──POST /ingest──▶ mt5-bridge.js (Node) ◀─�
 | `index.html` | Aplikasi (satu file, siap deploy) |
 | `mt5-bridge.js` | Server lokal tanpa dependensi (butuh Node.js 16+) |
 | `SMC_Bridge.mq5` | Expert Advisor MT5 yang mengirim tick dan candle |
+| `start-bridge.bat` | Launcher Windows: menjalankan bridge dan langsung membuka aplikasi di PC ini |
+| `start-bridge-hp.bat` | Sama, tetapi mode LAN agar bisa dibuka dari HP |
 
 ## Persiapan
 
@@ -60,9 +62,20 @@ Buka aplikasi, klik **🔌 MT5** → **Isi otomatis** → **Tes koneksi** → **
 
 Pilih **MT5 saja** di dialog bila tidak ingin aplikasi berpindah diam-diam ke feed cadangan saat bridge mati.
 
+## Pemakaian harian (2 klik)
+
+Setelah pemasangan langkah 1-4 selesai sekali:
+
+1. Buka MT5 (EA tetap menempel di chart, tidak perlu dipasang ulang).
+2. Klik dua kali **`start-bridge.bat`** di folder `C:\smc`. Bridge menyala dan aplikasi terbuka sendiri di `http://127.0.0.1:8765/`.
+
+Syaratnya `index.html` berada di folder yang sama dengan `mt5-bridge.js` (opsi B di bawah). URL dan key tersimpan di browser, jadi tidak perlu diisi ulang. Jendela hitam bridge jangan ditutup.
+
+**Cek berhasil:** badge **MT5 ● live**, teks sumber diawali `MT5 · ...`, dan pada scorecard baris *Sumber harga = MT5 broker* berwarna hijau.
+
 ## Cara membuka aplikasi
 
-**A. Dari GitHub Pages / hosting (https)** — jalan untuk browser di PC yang sama dengan bridge. Chrome dan Edge mengizinkan halaman https memanggil `http://127.0.0.1`. Brave perlu mematikan Shields untuk situs itu.
+**A. Dari GitHub Pages / hosting (https)** — jalan untuk browser di PC yang sama dengan bridge. Chrome dan Edge mengizinkan halaman https memanggil `http://127.0.0.1`. Brave perlu mematikan Shields untuk situs itu. **Bila `index.html` di-host di domain Anda sendiri** (Netlify, Cloudflare Pages, dll.), tambahkan domain itu ke `ALLOW_ORIGINS`, kalau tidak bridge menolak (`origin`). Membuka `index.html` langsung sebagai file (`file://`) juga tidak disarankan; pakai opsi B.
 
 **B. Dari bridge sendiri (paling kompatibel)** — taruh `index.html` di folder yang sama dengan `mt5-bridge.js`, lalu buka `http://127.0.0.1:8765/`.
 
@@ -75,6 +88,19 @@ HOST=0.0.0.0 node mt5-bridge.js             (Linux / macOS)
 
 Bridge mencetak alamat seperti `http://192.168.x.x:8765/?k=<ReadKey>`. Buka alamat itu di browser HP; URL dan key terisi otomatis. Izinkan Node.js di Windows Firewall bila diminta. HP **tidak** bisa memakai `127.0.0.1`.
 
+### HP langkah demi langkah
+
+MT5 versi HP tidak bisa menjalankan EA, jadi **PC tetap harus menyala** dengan MT5 dan bridge berjalan. HP hanya menjadi layar.
+
+1. Pasang EA di PC (langkah 1-3 di atas).
+2. Tutup jendela bridge yang lama, lalu klik dua kali **`start-bridge-hp.bat`**.
+3. Catat alamat `http://192.168.x.x:8765/?k=...` yang tercetak di jendela.
+4. Bila Windows Firewall bertanya, pilih **Allow** untuk Node.js (jaringan Private).
+5. Di browser HP yang terhubung ke **Wi-Fi yang sama**, ketik alamat itu persis. URL dan key terisi otomatis.
+6. Klik **🔌 MT5 → Tes koneksi → Simpan & pakai**, lalu cek badge **MT5 ● live**.
+
+Catatan: mode ini tidak bisa dipasang sebagai PWA (ikon layar utama). Alamat IP PC bisa berubah; bila HP tidak tersambung lagi, baca alamat baru di jendela bridge. Jangan membuka aplikasi dari GitHub Pages atau hosting https untuk mode ini.
+
 ## Variabel lingkungan bridge (opsional)
 
 | Variabel | Default | Keterangan |
@@ -85,6 +111,28 @@ Bridge mencetak alamat seperti `http://192.168.x.x:8765/?k=<ReadKey>`. Buka alam
 | `READ_KEY` | acak, tersimpan | Kunci baca untuk akses LAN/HP |
 | `ALLOW_ORIGINS` | `https://gyoutrain-lab.github.io` | Origin halaman aplikasi yang boleh memanggil bridge (pisah koma). Ganti bila aplikasi di-host di domain lain |
 | `APP_FILE` | `index.html` | File aplikasi yang disajikan di `/` |
+
+## Bila MT5 tidak tersambung: feed cadangan dan Kalibrasi broker
+
+Dalam mode *Smart*, aplikasi pindah ke feed gratis (Kraken/Yahoo) saat bridge mati. Feed itu adalah venue lain, bukan harga broker Anda. Pada perbandingan EURUSD, selisihnya sekitar **5-9 pip** pada harga terakhir, high, dan dasar dip. Karena itu teks sumber di kiri bawah chart berwarna **oranye** ("belum dikalibrasi") saat memakai feed tersebut.
+
+Bila terpaksa memakai feed gratis:
+
+1. Lihat harga sekarang di MT5 (PC atau HP).
+2. Ketik di kolom **Harga MT5 sekarang** di sebelah tombol Analyze, lalu klik **Kalibrasi broker**. Semua candle digeser ke harga broker. Berlaku 8 jam; kosongkan kolom lalu klik untuk reset.
+3. Pakai hasilnya hanya sebagai **bias arah dan area kunci**. Level entry dan SL dicek ulang di MT5. Kalibrasi menyamakan level harga, bukan kedalaman wick.
+
+Aplikasi juga memfilter lonjakan palsu pada candle yang sedang berjalan dan menolak tick liar, supaya tidak muncul candle raksasa akibat print buruk dari feed gratis. Filter ini tidak aktif untuk data MT5.
+
+## Memakai hasil dengan aman (broker lokal, mis. Finex)
+
+1. Pastikan badge **MT5 ● live**. Bila oranye, kalibrasi dulu atau jangan eksekusi.
+2. Ambil dari aplikasi: bias, zona OB/FVG, level likuiditas. Gambar garis horizontal di level itu di MT5, jangan menyalin angka mentah.
+3. Beri buffer SL minimal sebesar spread nyata. Cek spread di Market Watch pada jam Anda trading.
+4. Hindari entry saat rollover (sekitar 22:00 UTC) dan di sekitar berita besar. Spread melebar dan feed paling tidak rapi.
+5. Bila muncul **DATA ANOMALI** atau **NO TRADE**, tunggu candle berikutnya dan cek MT5. Centang **Wajib MT5** di pengaturan bila ingin entry ditahan otomatis saat sumber bukan MT5.
+6. Cek nama simbol broker Anda di Market Watch (mis. akhiran `m`) sebelum mengisi `SymbolList`.
+7. Uji di akun demo dulu. Aplikasi ini alat bantu analisis, bukan saran finansial dan bukan jaminan arah harga.
 
 ## Pemecahan masalah
 
