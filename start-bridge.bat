@@ -18,8 +18,18 @@ if not exist "mt5-bridge.js" (
 )
 
 if not defined PORT set PORT=8765
-REM Untuk akses dari HP lewat Wi-Fi, hapus REM di baris berikut:
+REM Akses dari HP lewat Wi-Fi: jalankan "start-bridge.bat hp" (atau klik start-bridge-hp.bat).
+REM Atau hapus REM di baris berikut agar selalu mode HP:
 REM set HOST=0.0.0.0
+if /i "%~1"=="hp" set HOST=0.0.0.0
+if defined HOST echo [INFO] Mode LAN aktif ^(HOST=%HOST%^). Dari HP buka alamat http://192.168.x.x:%PORT%/?k=... yang dicetak bridge. Izinkan Node.js di Windows Firewall bila diminta.
+
+REM Buka aplikasi otomatis di PC ini ^(sekali saja, bukan tiap restart^). Butuh index.html di folder yang sama.
+if exist "index.html" (
+  start "" cmd /c "timeout /t 3 /nobreak >nul & start http://127.0.0.1:%PORT%/"
+) else (
+  echo [INFO] index.html tidak ada di folder ini, jadi aplikasi tidak dibuka otomatis. Buka dari hosting Anda.
+)
 
 :loop
 echo.
