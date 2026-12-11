@@ -1492,6 +1492,7 @@ function buildSignal(c,A,htfTrend,px,opt){
   const K=crtFor(c,opt),M=moveFor(c,A,opt),L=c.length,last=px==null?c[L-1].c:px,a=A.atr[L-1],lastEv=A.events[A.events.length-1],out={};
   const vp=vprofile(c,(c[1].t-c[0].t)<=9e5?96:120),am=amd(c,A,vp),sy=opt.sym||S.cur||S.sym||'',inf=INFO(sy,c[L-1].c),metal=inf.cls==='metal',vonly=!!($('#vonly')&&$('#vonly').checked);
   if(sy===S.sym&&+$('#spr').value>0)inf.spr=+$('#spr').value;
+  const MLV=mliq(c);
   function evalDir(dir){
     let s=0;const why=[];
     if(A.trend===dir&&lastEv){s+=2;why.push(`Structure ${dir>0?'bullish':'bearish'} (last ${lastEv.type})`)}
@@ -1516,6 +1517,7 @@ function buildSignal(c,A,htfTrend,px,opt){
       if(!ob.fz&&A.fvgs.find(g=>g.dir===dir&&g.filled===null&&g.cls!=='IF'&&g.top>=ob.bot-a&&g.bot<=ob.top+a)){s+=1;why.push('Unfilled FVG overlaps the OB')}
     }else ob=null;
     if(A.sweeps.find(x=>x.dir===dir&&L-1-x.idx<=20)){s+=1;why.push(`${dir>0?'Sell':'Buy'}-side liquidity swept recently`)}
+    {const mh=mliqHit(c,A,dir,MLV);if(mh.lv){s+=1;why.push(`Major liquidity ${mh.lv} swept and reclaimed (${dir>0?'sell':'buy'}-side)`)}if(mh.eq){s+=1;why.push(`Equal ${dir>0?'lows':'highs'} pool swept and reclaimed`)}}
     if(htfTrend===dir){s+=1;why.push('Higher-timeframe bias aligned')}
     if(M&&M.state==='trend'&&M.dir===dir){s+=1;why.push(`Candle flow on ${M.tf} is trending ${dir>0?'up':'down'} (efficiency ${M.er.toFixed(2)})`)}
     if(K&&!K.pend&&K.dir===dir){s+=2;why.push(`CRT ${tfn(K.ms)} ${dir>0?'bullish: low swept, range reclaimed':'bearish: high swept, range reclaimed'}`)}
@@ -1523,7 +1525,7 @@ function buildSignal(c,A,htfTrend,px,opt){
     return{dir,score:s,why,ob,inZone};
   }
   const lg=evalDir(1),sh=evalDir(-1),pick=lg.score>=sh.score?lg:sh;
-  out.longScore=lg.score;out.shortScore=sh.score;out.max=12;out.dir=pick.dir;out.score=pick.score;out.why=pick.why;
+  out.longScore=lg.score;out.shortScore=sh.score;out.max=14;out.dir=pick.dir;out.score=pick.score;out.why=pick.why;
   if(pick.score>=5&&pick.ob){
     const d=pick.dir,ob=pick.ob,entry=ob.entry!=null?ob.entry:(d>0?ob.top:ob.bot),sw=A.sweeps.find(x=>x.dir===d&&L-1-x.idx<=40);
     const ext=d>0?Math.min(ob.bot,sw?c[sw.idx].l:Infinity):Math.max(ob.top,sw?c[sw.idx].h:-Infinity);
@@ -2808,7 +2810,22 @@ document.querySelectorAll('#tbl').forEach(t=>t.addEventListener('click',()=>setT
 /* ===== CRT (Candle Range Theory) · synced with the SMC engine · plus 1s–30s tick candles ===== */
 const MSL=[6e4,3e5,9e5,36e5,144e5,864e5,6048e5],tfn=ms=>Object.keys(TFMS).find(k=>TFMS[k]===ms)||'';
 function crtMs(step){const v=$('#crt').value;return v!=='auto'&&TFMS[v]?TFMS[v]:(MSL.find(m=>m>=step*8)||MSL[6])}
-function crtAgg(c,ms){const o=[];c.forEach((k,i)=>{const t=Math.floor(k.t/ms)*ms,l=o[o.length-1];
+/* r39 · (1) CRT: candle HTF diselaraskan ke open NY 17:00 (FX/emas/perak), bukan epoch UTC · (2) Liquidity utama: PDH/PDL, Asia H/L, Equal Highs/Lows ikut skor */
+const NYS=new Map();
+function nyShift(ts){const k=Math.floor(ts/36e5);let v=NYS.get(k);if(v==null){const p=nyParts(ts),u=new Date(ts);let d=p.h-(u.getUTCHours()+u.getUTCMinutes()/60);if(d>12)d-=24;if(d<-12)d+=24;v=Math.round(d*4)/4;if(NYS.size>400)NYS.clear();NYS.set(k,v)}return v}
+function crtAlign(c,ms){if(!c.length||ms<36e5||ms>864e5||864e5%ms)return null;let cl='';try{cl=INFO(S.cur||S.sym||'').cls}catch(e){}if(cl==='crypto'||cl==='stock'||cl==='etf')return null;const sh=nyShift(c[c.length-1].t)*36e5,a=17*36e5;return t=>Math.floor((t+sh-a)/ms)*ms+a-sh}
+function mliq(c){const L=c.length;if(L<60||c[1].t-c[0].t>36e5)return[];const sh=nyShift(c[L-1].t)*36e5,key=t=>Math.floor((t+sh-17*36e5)/864e5),hr=t=>(((t+sh)/36e5)%24+24)%24,as=t=>{const h=hr(t);return h>=19||h<2},kc=key(c[L-1].t),o=[];
+  let i=L-1;while(i>=0&&key(c[i].t)===kc)i--;const cs=i+1;
+  if(i>=0){const kp=key(c[i].t);let h=-Infinity,l=Infinity;for(;i>=0&&key(c[i].t)===kp;i--){h=Math.max(h,c[i].h);l=Math.min(l,c[i].l)}o.push({n:'PDH',p:h,side:'H',after:cs},{n:'PDL',p:l,side:'L',after:cs})}
+  let k=L-1;if(as(c[k].t))return o;while(k>=0&&!as(c[k].t))k--;
+  if(k>=0){const e=k;let h=-Infinity,l=Infinity;for(;k>=0&&as(c[k].t);k--){h=Math.max(h,c[k].h);l=Math.min(l,c[k].l)}
+    if(e-k>=4&&c[L-1].t-c[e].t<=18*36e5)o.push({n:'Asia H',p:h,side:'H',after:e+1},{n:'Asia L',p:l,side:'L',after:e+1})}
+  return o}
+function mliqHit(c,A,dir,MLV){const L=c.length,sd=dir>0?'L':'H';let r=null;
+  for(const x of MLV){if(x.side!==sd)continue;for(let q=Math.max(x.after,L-20);q<L;q++){if(dir>0?(c[q].l<x.p&&c[L-1].c>x.p):(c[q].h>x.p&&c[L-1].c<x.p)){r=x.n;break}}if(r)break}
+  const eq=A.eq.find(e=>e.side===sd&&e.swept!=null&&L-1-e.swept<=20&&(dir>0?c[L-1].c>e.price:c[L-1].c<e.price));
+  return{lv:r,eq:!!eq}}
+function crtAgg(c,ms){const o=[],al=crtAlign(c,ms);c.forEach((k,i)=>{const t=al?al(k.t):Math.floor(k.t/ms)*ms,l=o[o.length-1];
   if(l&&l.t===t){l.h=Math.max(l.h,k.h);l.l=Math.min(l.l,k.l);l.c=k.c;l.i1=i}else o.push({t,o:k.o,h:k.h,l:k.l,c:k.c,i0:i,i1:i})});return o}
 function crtDetect(c,step){
   const ms=crtMs(step);if(ms<=step*1.5)return{err:'CRT TF must be larger than the execution timeframe',ms};
