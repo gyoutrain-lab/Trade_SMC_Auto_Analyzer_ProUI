@@ -2711,8 +2711,10 @@ $('#adOn').parentNode.insertAdjacentHTML('beforebegin',`<div class="ckh" style="
 <div class="kv" style="margin-top:6px"><div>Watch symbols</div><div><input id="adTs" style="width:170px" placeholder="Auto (best now)"></div></div>
 <div id="adTfs" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px">${TFA.map(t=>`<label class="chk"><input type="checkbox" data-tf="${t}"> ${t}</label>`).join('')}</div>
 <div id="adTt" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${TFA.map(t=>`<button data-tt="${t}">♪ ${t}</button>`).join('')}</div>
-<div class="hint">Auto symbols: leave Watch symbols blank. Every 15 min it ranks gold, silver and the forex majors and crosses that are open in the current session, and keeps the best 4 (spread small against ATR, trending, normal volatility). Forex needs your Twelve Data key; below 15m only the keyless metals are scanned, to protect your daily credits.<br>Sound guide: 1m one high tick · 5m double beep · 15m triple buzz · 1h four-note melody · 4h two long low tones · 1d slow deep arpeggio. BUY sounds end higher, SELL sounds end lower. Tap a ♪ button to learn each sound (plays BUY then SELL). An alert fires once per setup, only at the early stage: a verified SMC zone that price is inside or within 2 ATR of, or a fresh CRT sweep that closed back inside its range with room to the 50% target. It does not repeat at confirmation. Press Start alerts to run it.</div>
+<label class="chk" style="margin-top:6px"><input type="checkbox" id="adCt"> Izinkan alert counter-trend (melawan Pro Scalping; tidak disarankan)</label>
+<div class="hint">Auto symbols: leave Watch symbols blank. Every 15 min it ranks gold, silver and the forex majors and crosses that are open in the current session, and keeps the best 4 (spread small against ATR, trending, normal volatility). Forex needs your Twelve Data key; below 15m only the keyless metals are scanned, to protect your daily credits.<br>Sound guide: 1m one high tick · 5m double beep · 15m triple buzz · 1h four-note melody · 4h two long low tones · 1d slow deep arpeggio. BUY sounds end higher, SELL sounds end lower. Tap a ♪ button to learn each sound (plays BUY then SELL). r11.5: alert hanya dikirim bila searah Pro Scalping (konsensus TF), CRT dinilai dari candle HTF yang sudah tutup, dan harga harus kembali minimal 0,15 ATR ke dalam range; yang melawan arah tampil sebagai watch only tanpa bunyi. An alert fires once per setup, only at the early stage: a verified SMC zone that price is inside or within 2 ATR of, or a fresh CRT sweep that closed back inside its range with room to the 50% target. It does not repeat at confirmation. Press Start alerts to run it.</div>
 <div id="adTl" style="overflow-x:auto"></div>`);
+$('#adCt').checked=store('adCt')==='1';$('#adCt').addEventListener('change',()=>store('adCt',$('#adCt').checked?'1':'0'));
 $('#adTs').value=store('adTs')||'';$('#adTs').addEventListener('input',()=>store('adTs',$('#adTs').value.trim()));
 {const sel=tfSel();document.querySelectorAll('#adTfs input').forEach(i=>{i.checked=sel.includes(i.dataset.tf);i.addEventListener('change',()=>store('adTf',[...document.querySelectorAll('#adTfs input')].filter(x=>x.checked).map(x=>x.dataset.tf).join(',')))})}
 function tfBeep(tf,dir){const c=TSND[tf];if(!c)return 0;try{const a=AD.ctx||(AD.ctx=new(window.AudioContext||window.webkitAudioContext)());a.resume();let n=c.n.slice();
@@ -2721,6 +2723,8 @@ function tfBeep(tf,dir){const c=TSND[tf];if(!c)return 0;try{const a=AD.ctx||(AD.
   try{navigator.vibrate&&navigator.vibrate(Array.from({length:TFA.indexOf(tf)+1},()=>[200,100]).flat())}catch(e){}
   return c.n.length*(c.d+.05)*1000}
 $('#adTt').addEventListener('click',e=>{const tf=e.target.dataset.tt;if(!tf)return;const ms=tfBeep(tf,1);setTimeout(()=>tfBeep(tf,-1),ms+400)});
+/* r11.5 · gate arah: alert early wajib searah Pro Scalping (konsensus multi-TF + BB + chop). Bila engine live simbol belum siap, pakai tren TF ini + TF di atasnya. */
+function tfProDom(sym){try{const u=String(sym||'').toUpperCase(),ks=[sym,u,u.replace('/','')];for(const k of ks){const E=LVS[k];if(E&&E.ready&&!E.dead&&E.al&&E.al.scalp&&E.al.scalp.dom!==undefined&&E.al.scalp.n>=2)return E.al.scalp.dom}}catch(e){}return null}
 function tfAlert(tf,dir,kind,msg){
   tfBeep(tf,dir);
   try{speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(msg))}catch(e){}
@@ -2754,10 +2758,14 @@ async function tfRun(){
         const nm=sym.replace('/',' '),hit=[];
         if(sg.entry!=null&&tierOK(sg)&&(sg.inZone||sg.dist<=2))hit.push({kind:'SMC',dir:sg.dir,key:`${sym}|${tf}|SMC|${sg.dir}|${f(sg.entry)}`,
           txt:`${nm} ${tf} ${sg.dir>0?'BUY':'SELL'} early entry, SMC. Zone ${f(sg.entry)}${sg.inZone?', price is in the zone':', '+sg.dist.toFixed(1)+' ATR away'}. SL ${f(sg.sl)}, TP1 ${f(sg.tp1)}. Wait for the reaction candle.`});
-        if(K&&!K.pend&&L-1-K.sw<=12&&(K.dir>0?(px<K.mid&&px>K.ext):(px>K.mid&&px<K.ext))){
+        if(K&&!K.pend&&!K.live&&L-1-K.sw<=12&&(K.dir>0?(px<K.mid&&px>K.ext&&px-K.lo>=.15*a):(px>K.mid&&px<K.ext&&K.hi-px>=.15*a))){
           const risk=Math.abs(px-K.ext)+.25*a,rr=Math.abs(K.mid-px)/risk;
           if(rr>=1.2&&INFO(sym,px).spr*1.2/risk<=.15)hit.push({kind:'CRT',dir:K.dir,key:`${sym}|${tf}|CRT|${K.dir}|${K.hi}|${K.lo}`,
             txt:`${nm} ${tf} ${K.dir>0?'BUY':'SELL'} early entry, CRT. ${K.dir>0?'Low':'High'} swept, range ${f(K.lo)} to ${f(K.hi)} reclaimed. SL beyond ${f(K.ext)}, TP1 ${f(K.mid)}, TP2 ${f(K.tgt)} (${rr.toFixed(1)}R to TP1). Confirm with a lower timeframe CHoCH.`})}
+        {const ct=$('#adCt')&&$('#adCt').checked,dom=tfProDom(sym),blk=[];
+          for(let i=hit.length-1;i>=0;i--){const h=hit[i],g=dom!==null?(dom===h.dir?'ok':dom===0?'netral':'lawan'):((A.trend===h.dir&&ht===h.dir)?'ok':'lawan');
+            if(g!=='ok'&&!ct){blk.push((h.dir>0?'BUY ':'SELL ')+h.kind);hit.splice(i,1)}}
+          if(blk.length&&!hit.length){st='watch only · '+blk.join(', ')+' tidak searah '+(dom!==null?'Pro Scalping ('+(dom>0?'▲':dom<0?'▼':'≈ netral')+')':'tren '+tf+'/'+(HTF[tf]||'TF atas'));cls='warn'}}
         {const bl=+$('#bal').value||0;if(hit.length&&bl>0&&bl<=200&&['fx','metal'].includes(INFO(sym).cls)){
           hit.forEach(x=>{x.m=x.kind==='SMC'?microCalc(sym,sg.entry,sg.sl,sg.tp1):microCalc(sym,px,K.ext,K.mid);if(x.m)x.txt+=` 0.01 lot risks $${x.m.loss.toFixed(2)} (${x.m.pct.toFixed(0)}% of balance).`});
           const keep=hit.filter(x=>!x.m||(x.m.pct<=15&&x.m.mlSL>=300));if(!keep.length){st='skipped · too big for $'+bl;cls='warn'}hit.length=0;keep.forEach(x=>hit.push(x))}}
@@ -3299,7 +3307,7 @@ function bbAlign(rows,bal){
     const items=def.tfs.map(t=>by[t]).filter(Boolean),n=items.length,r={id:def.id,name:def.name,n,lines:[],label:'',cls:'',arrows:items.map(x=>x.tf+(x.st.chop?'≈':ar(x.smc))).join(' '),plan:null};out[def.id]=r;
     const f=x=>fmt(x,items[0]?items[0].sym:'');
     if(n<def.min){r.label='DATA TF KURANG';r.lines.push(`Butuh minimal ${def.min} TF dari ${def.tfs.join('/')}; baru ada ${n}.${def.id==='scalp'&&!tick?' Tick 15s/30s belum siap atau simbol tanpa feed detik, memakai 1m/5m/15m.':''}`);return}
-    const dirs=items.map(dirOf),up=dirs.filter(d=>d>0).length,dn=dirs.filter(d=>d<0).length,dom=up>dn?1:dn>up?-1:0,agree=Math.max(up,dn),opp=Math.min(up,dn),nm=dom>0?'BUY':'SELL';
+    const dirs=items.map(dirOf),up=dirs.filter(d=>d>0).length,dn=dirs.filter(d=>d<0).length,dom=up>dn?1:dn>up?-1:0,agree=Math.max(up,dn),opp=Math.min(up,dn),nm=dom>0?'BUY':'SELL';r.dom=dom;r.agree=agree;r.opp=opp;
     const mid1=by['1h']?dirOf(by['1h']):0,mid4=by['4h']?dirOf(by['4h']):0;
     const cautious=def.id==='swing'&&agree>=3&&opp===1&&mid1===dom&&mid4===dom&&by['1d']&&dirOf(by['1d'])===-dom,strong=def.id==='scalp'?(n>=3&&agree===n):(agree>=3&&opp===0&&mid1===dom&&mid4===dom),normal=cautious||(def.id==='scalp'?(agree>=2&&opp===0):(agree>=2&&opp===0&&mid1===dom));
     r.lines.push(`TF ${def.id==='scalp'?(tick?'detik+1m':'1m–15m'):'atas'}: ${r.arrows} → ${agree}/${n} ${dom?(dom>0?'bullish':'bearish'):'tidak searah'}${items.some(x=>x.st.chop)?' (≈ = chop, tidak dihitung sebagai tren nyata)':''}`);
