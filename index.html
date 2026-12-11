@@ -5126,5 +5126,68 @@ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){navigator.s
 })();
 
 </script>
+<script>
+/* ===== r46 · PENJAGA ENTRY: peringatan otomatis (chart, Pro Scalping, Pro Swing). Hanya peringatan: rumus sinyal tidak diubah. ===== */
+(function(){
+ const LV=['AMAN DICEK','HATI-HATI','JANGAN ENTRY'],CL=['g0','g1','g2'];
+ const css=document.createElement('style');
+ css.textContent='.eg{border:1px solid;border-radius:8px;padding:8px 10px;margin:6px 0;font-size:12.5px;line-height:1.45}.eg summary{cursor:pointer;font-weight:700}.eg ul{margin:6px 0 0;padding-left:18px}.eg.g0{border-color:#26a69a;background:rgba(38,166,154,.10)}.eg.g1{border-color:#f5b942;background:rgba(245,185,66,.10)}.eg.g2{border-color:#ef5350;background:rgba(239,83,80,.13)}';
+ document.head.appendChild(css);
+ const ny=()=>{const p={};new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).forEach(x=>p[x.type]=x.value);return{d:p.weekday,h:+p.hour+(+p.minute)/60}};
+ const U=s=>String(s||'').trim().toUpperCase();
+ const srcTxt=()=>(($('#src')&&$('#src').textContent)||'');
+ const isMT=sym=>{try{if(sym===U(S.sym))return /^MT5/.test(srcTxt());return !!(MT.use(sym,'15m')&&MT.rm[sym])}catch(e){return false}};
+ function planOf(P,style){if(!P)return null;
+  if(style==='swing'){const w=P.swing;return w&&w.state==='ENTRY'&&w.plan?{tf:'swing',p:w.plan}:null}
+  for(const k in P.scalp||{}){const r=P.scalp[k];if(r&&r.state==='ENTRY'&&r.plan)return{tf:k,p:r.plan}}return null}
+ function chartCheck(add){const c=(S.candles||[]).slice(0,-1),tf=($('#tf')&&$('#tf').value)||'';if(c.length<60)return;
+  const w=c.slice(-31);let path=0;for(let i=1;i<w.length;i++)path+=Math.abs(w[i].c-w[i-1].c);
+  const er=path?Math.abs(w[w.length-1].c-w[0].c)/path:0;
+  if(er<.14)add(1,'Chart '+tf+' sedang CHOP (arah tidak jelas): tunggu.');
+  const rg=c.slice(-120).map(x=>x.h-x.l).sort((a,b)=>a-b),med=rg[rg.length>>1];
+  if(med>0&&c.slice(-60).some(x=>x.h-x.l>8*med))add(1,'Ada candle/ekor tidak wajar di chart '+tf+'. Cek di chart broker; sweep, target dan zona dari ekor itu bisa palsu.')}
+ function check(sym,style,P){
+  const it=[],add=(l,t)=>it.push([l,t]),onChart=sym===U(S.sym),mt=isMT(sym);
+  let cls='';try{cls=INFO(sym).cls}catch(e){}
+  if(onChart&&(S.demo||S.noData))add(2,'Tidak ada data live.');
+  else if(onChart&&/STALE|CACHED|stale|CLOSED/.test(srcTxt()))add(2,'Data basi/cache atau pasar tutup.');
+  if(onChart&&S.mode==='csv')add(2,'Data dari CSV, bukan harga sekarang.');
+  if(!/crypto|stock|etf/.test(cls)){const n=ny();
+   if(n.h>=16.5&&n.h<18.5)add(2,'Jam jeda/rollover broker (16:30–18:30 New York; saat musim dingin AS = 04:30–06:30 WIB). Spread melebar dan feed bisa berisi harga yang tidak ada di broker.');
+   if(n.d==='Fri'&&n.h>=8)add(1,'Menjelang akhir pekan: jangan menahan posisi melewati penutupan (risiko gap).')}
+  if(!mt){
+   if(style==='scalp')add(2,'Sumber harga BUKAN broker Anda. Selisih beberapa pip hampir sebesar target scalping.');
+   else add(1,'Sumber harga BUKAN broker Anda. Pakai untuk arah dan zona saja; entry, SL, TP dibaca di chart broker.');
+   let b=null;try{b=bkoGet(sym)}catch(e){}
+   add(1,b?'Kalibrasi aktif: level sudah digeser, tetapi bentuk dan ekor candle tetap dari feed lain. Kalibrasi ulang sebelum entry.':'Belum dikalibrasi: isi harga broker di kolom di samping Analyze, lalu klik Kalibrasi broker.')}
+  if(onChart)chartCheck(add);
+  const pl=planOf(P,style),name=style==='swing'?'Pro Swing':'Pro Scalping';
+  if(!P)add(1,'Pro Desk belum menghitung simbol ini: buka '+name+' untuk cek risiko rencana.');
+  else if(!pl)add(1,name+' belum memberi status ENTRY: jangan mendahului sinyal.');
+  else{let m=null;try{m=microCalc(sym,pl.p.entry,pl.p.sl,null)}catch(e){}
+   if(!m)add(1,'Isi Balance di Position Size agar risiko bisa dihitung.');
+   else{const t=name+' '+pl.tf+': kena SL pada 0.01 lot ≈ $'+m.loss.toFixed(2)+' = '+m.pct.toFixed(0)+'% dari saldo $'+m.bal+'.';
+    add(m.pct>10?2:m.pct>2?1:0,t+(m.pct>2?' Di atas risiko wajar 1–2%.':''));
+    if(m.mg>m.bal)add(2,'Margin 0.01 lot (≈ $'+m.mg.toFixed(2)+') melebihi saldo.');
+    if(m.costPct>15)add(1,'Spread + komisi ≈ '+m.costPct.toFixed(0)+'% dari jarak SL: terlalu mahal.')}}
+  it.sort((a,b)=>b[0]-a[0]);
+  return{lvl:it.reduce((a,x)=>Math.max(a,x[0]),0),it}}
+ const inner=(r,title)=>'<summary>🛡 '+title+': '+LV[r.lvl]+(r.it.length?' · '+r.it.length+' catatan':'')+'</summary><ul>'+(r.it.length?r.it.map(x=>'<li>'+esc(x[1])+'</li>').join(''):'<li>Tidak ada peringatan otomatis. Tetap cocokkan harga di broker dan pasang SL. Ini bukan jaminan.</li>')+'</ul>';
+ /* di dalam modal Pro Scalping / Pro Swing */
+ const wrap=(fn,style)=>function(P){let h='';try{const r=check(U(PRO.sym||S.sym),style,P);h='<details open class="eg '+CL[r.lvl]+'">'+inner(r,'Penjaga '+(style==='swing'?'Pro Swing':'Pro Scalping'))+'</details>'}catch(e){h='<div class="hint warn">Penjaga entry gagal: '+esc(e.message)+'. Anggap JANGAN ENTRY.</div>'}return h+fn(P)};
+ proScalpReport=wrap(proScalpReport,'scalp');proSwingReport=wrap(proSwingReport,'swing');
+ /* di atas chart */
+ const cw=document.querySelector('.chartwrap');if(!cw)return;
+ const box=document.createElement('details');box.id='entryGuard';box.className='eg g1';box.innerHTML='<summary>🛡 Penjaga entry: memeriksa…</summary>';cw.parentNode.insertBefore(box,cw);
+ let last='';
+ function tick(){try{
+  const sym=U(S.sym),tf=($('#tf')&&$('#tf').value)||'';if(!sym)return;
+  const style=(TFMS[tf]<9e5)?'scalp':'swing',E=LVS[sym],r=check(sym,style,E&&E.ready&&E.pro?E.pro:(PRO.sym===sym?PRO.cur:null));
+  const h=inner(r,(style==='scalp'?'Mode scalping ':'Mode swing ')+tf);
+  if(h!==last){last=h;box.innerHTML=h;box.className='eg '+CL[r.lvl]}
+ }catch(e){last='';box.className='eg g2';box.innerHTML='<summary>🛡 Penjaga entry gagal: '+esc(e.message)+'. Anggap JANGAN ENTRY.</summary>'}}
+ setInterval(tick,3000);tick();
+})();
+</script>
 </body>
 </html>
