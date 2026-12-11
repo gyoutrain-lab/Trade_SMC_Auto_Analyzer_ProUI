@@ -607,7 +607,7 @@ const SRC={
  paxg:async(b,tf)=>{if(b!=='XAU')throw 0;return(await _J(`https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval=${tf}&limit=500`)).map(mk)},
  kraken:async(b,tf)=>{const P={XAU:'PAXGUSD',BTC:'XBTUSD',ETH:'ETHUSD'}[b];if(!P)throw 0;const j=await _J(`https://api.kraken.com/0/public/OHLC?pair=${P}&interval=${KR[tf]}`),k=Object.keys(j.result).find(x=>x!=='last');return j.result[k].map(x=>({t:x[0]*1e3,o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[6]}))},
  deriv:async(b,tf)=>{const s=b+'/USD';if(!DV.sym(s)||!DV.g[tf])throw 0;return await DV.raw(s,tf)},
- relay:async(b,tf)=>(await _J('https://api.allorigins.win/raw?url='+encodeURIComponent(`https://fapi.binance.com/fapi/v1/klines?symbol=${b}USDT&interval=${tf}&limit=500`))).map(mk)};
+ relay:async()=>{throw new Error('relay publik dinonaktifkan (r16)')}};
 async function bnRaw(sym,tf){
   const base=BN.m(sym).replace(/USDT$/,''),al=base==='XAU'?['XAU','XAUT']:[base],order=[BN.good[sym],'binance','bitget','okx','gate','bybit','paxg','kraken','relay'].filter((x,i,a)=>x&&a.indexOf(x)===i&&!(x==='relay'&&FPU())),errs=[];let won=false;BN.tr=errs;
   const one=async n=>{if(BN.dead[n]&&Date.now()-BN.dead[n]<18e4){errs.push(n+'(dilewati)');throw 0}const t0=Date.now();
@@ -647,7 +647,7 @@ const DV={ws:null,pend:new Map(),subs:new Map(),sids:new Map(),id:0,ccy:'AUD|CAD
 const KF={dead:{},good:null,src:'',on:true,iv:{'1m':'1m','5m':'5m','15m':'15m','1h':'60m','4h':'60m','1d':'1d','1w':'1wk'},rg:{'1m':'7d','5m':'60d','15m':'60d','1h':'730d','4h':'730d','1d':'5y','1w':'10y'},
  IDX:{SPX:'^GSPC',NDX:'^NDX',DJI:'^DJI',DXY:'DX-Y.NYB',VIX:'^VIX',US30:'^DJI',NAS100:'^NDX',SPX500:'^GSPC'},
  y:s=>{s=s.toUpperCase();if(KF.IDX[s])return KF.IDX[s];if(/^[A-Z]{3,5}\/[A-Z]{3}$/.test(s)){const[a,b]=s.split('/');return /^(BTC|ETH|SOL|XRP|BNB|DOGE|ADA|LTC|AVAX|LINK|DOT)$/.test(a)?a+'-'+b:a+b+'=X'}return s.replace('/','-')},
- routes:[u=>FP(u),u=>'https://corsproxy.io/?url='+encodeURIComponent(u),u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u),u=>'https://api.codetabs.com/v1/proxy/?quest='+encodeURIComponent(u)],
+ routes:[u=>FP(u)],
  names:['Yahoo direct','Yahoo via relay 1','Yahoo via relay 2','Yahoo via relay 3']};
 /* Kraken spot FX (CORS-open, no key): EUR/GBP/AUD vs USD, USD vs CAD/CHF/JPY; every other pair/cross is built from these legs */
 const KK={EUR:['EURUSD',0],GBP:['GBPUSD',0],AUD:['AUDUSD',0],CAD:['USDCAD',1],CHF:['USDCHF',1],JPY:['USDJPY',1]};
@@ -1195,7 +1195,7 @@ function vstruct(c,A){
     {const end=Math.min(e.idx+5,L-1),st0=end-20;let pth=0;
       if(st0>=0){for(let j=st0+1;j<=end;j++)pth+=Math.abs((c[j].c+GV.off[j])-(c[j-1].c+GV.off[j-1]));e.er=pth?Math.abs((c[end].c+GV.off[end])-(c[st0].c+GV.off[st0]))/pth:0}else e.er=1;
       e.chop=e.er<.15}
-    e.real=e.ok&&!e.fake&&e.cb>=RB.cb&&!e.chop&&!e.gap&&e.prot!==false}); /* r16: break akibat gap pembukaan bukan displacement */
+    e.pend=!nx;e.real=e.ok&&!e.fake&&!e.pend&&e.cb>=RB.cb&&!e.chop&&!e.gap&&e.prot!==false}); /* r16: break akibat gap pembukaan bukan displacement */
   const z=[];A.swings.forEach(x=>{const p=z[z.length-1];if(p&&p.type===x.type){if(x.type==='H'?x.price>p.price:x.price<p.price)z[z.length-1]=x}else z.push(x)});
   if(z.length&&z[z.length-1].i<L-1)z.push({i:L-1,price:c[L-1].c,type:z[z.length-1].type==='H'?'L':'H',live:true});
   const legs=[];
@@ -5344,7 +5344,7 @@ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){navigator.s
    if(n.d==='Fri'&&n.h>=8)add(1,'Menjelang akhir pekan: jangan menahan posisi melewati penutupan (risiko gap).')}
   if(!mt){
    if(style==='scalp')add(2,'Sumber harga BUKAN broker Anda. Selisih beberapa pip hampir sebesar target scalping.');
-   else add(1,'Sumber harga BUKAN broker Anda. Pakai untuk arah dan zona saja; entry, SL, TP dibaca di chart broker.');
+   else add(2,'REFERENSI, bukan sumber eksekusi. Sumber harga BUKAN broker Anda. Pakai untuk arah dan zona saja; entry, SL, TP dibaca di chart broker.');
    let b=null;try{b=bkoGet(sym)}catch(e){}
    add(1,b?'Kalibrasi aktif: level sudah digeser, tetapi bentuk dan ekor candle tetap dari feed lain. Kalibrasi ulang sebelum entry.':'Belum dikalibrasi: isi harga broker di kolom di samping Analyze, lalu klik Kalibrasi broker.')}
   if(onChart)chartCheck(add);
@@ -5356,7 +5356,7 @@ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){navigator.s
    else{const t=name+' '+pl.tf+': kena SL pada 0.01 lot ≈ $'+m.loss.toFixed(2)+' = '+m.pct.toFixed(0)+'% dari saldo $'+m.bal+'.';
     add(m.pct>10?2:m.pct>2?1:0,t+(m.pct>2?' Di atas risiko wajar 1–2%.':''));
     if(m.mg>m.bal)add(2,'Margin 0.01 lot (≈ $'+m.mg.toFixed(2)+') melebihi saldo.');
-    if(m.costPct>15)add(1,'Spread + komisi ≈ '+m.costPct.toFixed(0)+'% dari jarak SL: terlalu mahal.')}}
+    if(m.costPct>15)add(2,'Spread + komisi ≈ '+m.costPct.toFixed(0)+'% dari jarak SL: terlalu mahal.')}}
   it.sort((a,b)=>b[0]-a[0]);
   return{lvl:it.reduce((a,x)=>Math.max(a,x[0]),0),it}}
  const inner=(r,title)=>'<summary>🛡 '+title+': '+LV[r.lvl]+(r.it.length?' · '+r.it.length+' catatan':'')+'</summary><ul>'+(r.it.length?r.it.map(x=>'<li>'+esc(x[1])+'</li>').join(''):'<li>Tidak ada peringatan otomatis. Tetap cocokkan harga di broker dan pasang SL. Ini bukan jaminan.</li>')+'</ul>';
@@ -5373,7 +5373,25 @@ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){navigator.s
   const h=inner(r,(style==='scalp'?'Mode scalping ':'Mode swing ')+tf);
   if(h!==last){last=h;box.innerHTML=h;box.className='eg '+CL[r.lvl]}
  }catch(e){last='';box.className='eg g2';box.innerHTML='<summary>🛡 Penjaga entry gagal: '+esc(e.message)+'. Anggap JANGAN ENTRY.</summary>'}}
- setInterval(tick,3000);tick();
+ if(!window.__egT)window.__egT=setInterval(tick,3000);tick();
+})();
+/* ===== r16 Gerbang Kredibilitas: umur data + status sumber (MT5 = eksekusi, lainnya = referensi) ===== */
+(function(){
+ const cw=document.querySelector('.chartwrap');if(!cw||document.getElementById('credBadge'))return;
+ const b=document.createElement('div');b.id='credBadge';b.className='hint';b.style.cssText='margin:4px 0;padding:6px 8px;border:1px solid var(--mut);border-radius:6px;font-size:12px';cw.parentNode.insertBefore(b,cw);
+ const fa=ms=>ms<120000?Math.round(ms/1000)+' dtk':ms<7200000?Math.round(ms/60000)+' mnt':(ms/36e5).toFixed(1)+' jam';
+ function tick(){try{
+  const c=S.candles,tf=($('#tf')&&$('#tf').value)||'',T=(typeof TFMS!=='undefined'&&TFMS[tf])||0;
+  if(!c||!c.length){b.className='hint';b.textContent='Sumber: menunggu data';return}
+  const src=String(c.src||'tidak diketahui'),mt=/MT5/i.test(src);let t=c[c.length-1].t;if(t<1e12)t*=1000;
+  const age=Date.now()-t,stale=T>0&&age>2*T+30000;let cls='hint',m;
+  if(S.demo){cls='hint dn';m='⛔ DATA DEMO, bukan pasar nyata. JANGAN ENTRY.'}
+  else if(stale){cls='hint dn';m='⛔ DATA BASI: candle terakhir berumur '+fa(age)+' (sumber '+src+'). Pasar tutup atau feed berhenti. JANGAN ENTRY.'}
+  else if(!mt){cls='hint warn';m='ℹ REFERENSI: sumber '+src+' bukan broker Anda. Pakai untuk arah dan zona; entry hanya setelah harga dan struktur cocok di chart MT5. Umur data '+fa(age)+'.'}
+  else{cls='hint up';m='✓ Sumber MT5 ('+src+') · umur candle '+fa(age)}
+  b.className=cls;b.textContent=m;
+ }catch(e){b.className='hint warn';b.textContent='Cek sumber data gagal: '+e.message}}
+ if(!window.__credT)window.__credT=setInterval(tick,2000);tick();
 })();
 </script>
 </body>
