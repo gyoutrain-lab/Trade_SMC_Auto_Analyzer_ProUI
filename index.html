@@ -539,7 +539,7 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 </aside>
 </main>
 <footer>
-  Educational tool. v2 Credibility Gate: sinyal baru berstatus LAYAK LIVE bila bukti forward test (n>=100, expectancy dan batas bawah 95% positif, PF>=1.3, mayoritas harga MT5, parameter terkunci) terpenuhi; selama belum, mode PAPER dan risiko dibatasi 0,5%. Output is rule-based pattern detection, not financial advice; no strategy wins every trade and no filter can guarantee a setup is not a fake. "Rule-complete" means every SMC gate (liquidity sweep, real structure shift, fresh order block, FVG, premium/discount, costs) passed and the replay edge is not negative. For gold and silver the Metals Desk adds session, volatility, chop, trend, news and margin-survival gates plus a direction lock; with a small balance even 0.01 lot can be too large for the stop, and the app will say so instead of showing an entry. Forex/metal feeds carry no true exchange volume: there, relative volume and profiles are range/time-at-price proxies and are labelled as such. Costs use typical spreads (override in Position Size). US holidays are not modelled. Forward-test on demo and manage risk.
+  Educational tool. v2.1 Credibility Gate + Evidence Engine: sinyal baru berstatus LAYAK LIVE bila bukti forward test (n>=100, expectancy dan batas bawah 95% positif, PF>=1.3, mayoritas harga MT5, parameter terkunci) terpenuhi; selama belum, mode PAPER dan risiko dibatasi 0,5%. Output is rule-based pattern detection, not financial advice; no strategy wins every trade and no filter can guarantee a setup is not a fake. "Rule-complete" means every SMC gate (liquidity sweep, real structure shift, fresh order block, FVG, premium/discount, costs) passed and the replay edge is not negative. For gold and silver the Metals Desk adds session, volatility, chop, trend, news and margin-survival gates plus a direction lock; with a small balance even 0.01 lot can be too large for the stop, and the app will say so instead of showing an entry. Forex/metal feeds carry no true exchange volume: there, relative volume and profiles are range/time-at-price proxies and are labelled as such. Costs use typical spreads (override in Position Size). US holidays are not modelled. Forward-test on demo and manage risk.
   Data: Twelve Data REST API (forex, metals, stocks, ETF, crypto; futures/indices depend on your plan). Backup feed: Tiingo REST (forex, gold/silver, crypto and US stocks/ETF via IEX; no indices or futures) takes over when Twelve Data fails or its credits run out; the free Tiingo plan allows 50 requests per hour, 1,000 per day and 500 symbols per month. Open this file locally in a browser. Your API key is saved only in this browser (localStorage). Without a key the app runs on DEMO data.
 </footer>
 <nav id="tabs" aria-label="Sections"><button data-t="chart"><i>📈</i>Chart</button><button data-t="sig"><i>🎯</i>Signal</button><button data-t="jr"><i>🧭</i>Journey</button><button data-t="desk"><i>🛠</i>Desks</button><button data-t="scr"><i>🔎</i>Screener</button><button data-t="more"><i>☰</i>More</button></nav>
@@ -5808,12 +5808,37 @@ function draw(){const r=ev();if(!r){B.textContent='Gate: menunggu';return}
  const h=document.createElement('h4');h.textContent='Credibility Gate · '+(r.pass?'semua syarat terpenuhi':'syarat belum lengkap');P.appendChild(h);
  r.C.forEach(c=>{const d=document.createElement('div');d.className='r';d.textContent=(c[1]?'✔ ':'✖ ')+c[0]+' — '+c[2];d.style.color=c[1]?'#1fbf75':'#e0a030';P.appendChild(d)});
  const sdv=document.createElement('div');sdv.textContent='Sumber data chart: '+(r.src||'–')+(r.isMT?' (broker, kredibel)':' (non-broker: indikatif saja, level bisa meleset dari MT5)');sdv.style.margin='8px 0 0';P.appendChild(sdv);
- const bl=document.createElement('button');bl.textContent='Kunci parameter & mulai periode bukti';bl.onclick=()=>{if(confirm('Mengunci parameter akan memulai ulang hitungan bukti dari nol. Lanjut?')){lw('cg:lock',JSON.stringify({fp:fp(),t:Date.now()}));draw()}};P.appendChild(bl);
+ window.__cgExtra&&window.__cgExtra(P,r);const bl=document.createElement('button');bl.textContent='Kunci parameter & mulai periode bukti';bl.onclick=()=>{if(confirm('Mengunci parameter akan memulai ulang hitungan bukti dari nol. Lanjut?')){lw('cg:lock',JSON.stringify({fp:fp(),t:Date.now()}));draw()}};P.appendChild(bl);
  const kb=document.createElement('button');kb.textContent=ls('keepkeys')==='1'?'Key: diingat di perangkat (klik untuk lupakan)':'Key: hanya sesi ini (klik untuk ingat)';kb.onclick=()=>{lw('keepkeys',ls('keepkeys')==='1'?'0':'1');alert('Berlaku untuk key yang Anda masukkan/simpan berikutnya.');draw()};P.appendChild(kb);
  const eb=document.createElement('button');eb.textContent='Log error: '+r.errs.reduce((p,x)=>p+x.c,0)+' (salin)';eb.onclick=()=>{const t=r.errs.map(x=>x.c+'x '+x.m).join('\n');try{navigator.clipboard.writeText(t||'tidak ada error')}catch(e){}};P.appendChild(eb)}
 function clamp(){const r=ev(),el=q('#risk');if(!r||!el)return;if(+el.value>r.cap){el.value=r.cap;['input','change'].forEach(t=>el.dispatchEvent(new Event(t,{bubbles:true})))}}
 setInterval(()=>{try{draw();clamp()}catch(e){__elog(e)}},4000);setTimeout(()=>{try{draw();clamp()}catch(e){__elog(e)}},1500);
 }catch(e){console.error('cg',e)}})();
+
+</script>
+<script>
+/* v2.1 EVIDENCE ENGINE: statistik bukti yang bisa diaudit, bootstrap blok, rincian per simbol/TF, ekspor CSV/JSON */
+(function(){const VER='2.1.0',ls=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+function st(rs){const n=rs.length;if(!n)return null;let c=0,pk=0,dd=0,run=0,mr=0;for(const x of rs){c+=x;pk=Math.max(pk,c);dd=Math.max(dd,pk-c);if(x<0){run++;mr=Math.max(mr,run)}else run=0}
+ const w=rs.filter(x=>x>0).reduce((p,x)=>p+x,0),l=-rs.filter(x=>x<0).reduce((p,x)=>p+x,0);return{n,mean:c/n,total:c,maxDD:dd,maxLossStreak:mr,pf:l?w/l:(w?9.99:0),winRate:rs.filter(x=>x>0).length/n}}
+function boot(rs,B=1000,bl=5){const n=rs.length;if(n<20)return null;const ms=[];let hit=0;for(let b=0;b<B;b++){const p=[];while(p.length<n){const s=Math.floor(Math.random()*n);for(let j=0;j<bl&&p.length<n;j++)p.push(rs[(s+j)%n])}
+ let c=0,pk=0,dd=0;for(const x of p){c+=x;pk=Math.max(pk,c);dd=Math.max(dd,pk-c)}ms.push(c/n);if(dd>10)hit++}
+ ms.sort((a,b)=>a-b);return{lo:ms[Math.floor(B*.025)],hi:ms[Math.floor(B*.975)],pDD10R:hit/B}}
+const dl=(f,t,x)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([x],{type:t}));a.download=f;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)};
+const csv=a=>{const ks=[...new Set(a.flatMap(o=>Object.keys(o)))],q=v=>{v=v==null?'':typeof v==='object'?JSON.stringify(v):String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};return [ks.join(',')].concat(a.map(o=>ks.map(k=>q(o[k])).join(','))).join('\n')};
+const grp=a=>{const f=(o,c)=>c.find(k=>o&&o[k]!=null),sk=f(a[0],['sym','symbol','pair','s']),tk=f(a[0],['tf','itv','interval']),m=new Map();a.forEach(e=>{const k=(sk?e[sk]:'?')+' '+(tk?e[tk]:'');(m.get(k)||m.set(k,[]).get(k)).push(e.r)});return[...m].map(([k,v])=>({k,n:v.length,m:v.reduce((p,x)=>p+x,0)/v.length})).sort((x,y)=>y.n-x.n)};
+window.__cgExtra=function(P){try{const g=govState();let lk=null;try{lk=JSON.parse(ls('cg:lock')||'null')}catch(e){}
+ const a=lk?g.a.filter(e=>e.ct>=lk.t):[],rs=a.map(e=>e.r),s=st(rs),add=(t,c)=>{const d=document.createElement('div');d.textContent=t;d.style.cssText='margin:6px 0 0;'+(c?'color:'+c:'');P.appendChild(d)};
+ if(!s){add('Evidence: belum ada trade sejak parameter dikunci.','#8a94ab');return}
+ const b=boot(rs);add('Evidence · DD maks '+s.maxDD.toFixed(1)+'R · streak rugi '+s.maxLossStreak+' · win '+Math.round(s.winRate*100)+'% · total '+s.total.toFixed(1)+'R');
+ if(b)add('Bootstrap blok (95%): expectancy '+b.lo.toFixed(2)+'R s/d '+b.hi.toFixed(2)+'R · peluang DD>10R: '+Math.round(b.pDD10R*100)+'%',b.lo>0?'#1fbf75':'#e0a030');
+ else add('Bootstrap blok butuh ≥ 20 trade.','#8a94ab');
+ const G=grp(a);G.slice(0,6).forEach(x=>add('· '+x.k+': n='+x.n+' · '+(x.m>=0?'+':'')+x.m.toFixed(2)+'R'));
+ if(G.length>1)add('Catatan: '+G.length+' kombinasi simbol/TF diuji. Dengan '+G.length+' kombinasi, ±'+(G.length*5)+'% peluang ada yang tampak bagus hanya kebetulan. Nilai tiap kombinasi sendiri-sendiri, jangan hanya gabungan.','#e0a030');
+ const mk=(t,fn)=>{const x=document.createElement('button');x.textContent=t;x.onclick=fn;P.appendChild(x)};
+ mk('Ekspor trade (CSV)',()=>dl('forward_trades_'+new Date().toISOString().slice(0,10)+'.csv','text/csv',csv(a.map(e=>Object.assign({ct_iso:new Date(e.ct).toISOString()},e)))));
+ mk('Ekspor laporan bukti (JSON)',()=>dl('evidence_report_v'+VER+'.json','application/json',JSON.stringify({version:VER,generated:new Date().toISOString(),paramFingerprint:lk.fp,lockedSince:new Date(lk.t).toISOString(),summary:s,bootstrap:b,groups:G,trades:a},null,1)));
+}catch(e){__elog(e)}};})();
 
 </script>
 </body>
