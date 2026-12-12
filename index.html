@@ -539,7 +539,7 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 </aside>
 </main>
 <footer>
-  Educational tool. v2.1 Credibility Gate + Evidence Engine: sinyal baru berstatus LAYAK LIVE bila bukti forward test (n>=100, expectancy dan batas bawah 95% positif, PF>=1.3, mayoritas harga MT5, parameter terkunci) terpenuhi; selama belum, mode PAPER dan risiko dibatasi 0,5%. Output is rule-based pattern detection, not financial advice; no strategy wins every trade and no filter can guarantee a setup is not a fake. "Rule-complete" means every SMC gate (liquidity sweep, real structure shift, fresh order block, FVG, premium/discount, costs) passed and the replay edge is not negative. For gold and silver the Metals Desk adds session, volatility, chop, trend, news and margin-survival gates plus a direction lock; with a small balance even 0.01 lot can be too large for the stop, and the app will say so instead of showing an entry. Forex/metal feeds carry no true exchange volume: there, relative volume and profiles are range/time-at-price proxies and are labelled as such. Costs use typical spreads (override in Position Size). US holidays are not modelled. Forward-test on demo and manage risk.
+  Educational tool. v2.1 Credibility Gate + Evidence Engine: sinyal baru berstatus LAYAK LIVE bila bukti forward test (n>=100, expectancy dan batas bawah 95% positif, PF>=1.3, mayoritas harga MT5, biaya eksekusi nyata terukur, parameter terkunci) terpenuhi; selama belum, mode PAPER dan risiko dibatasi 0,5%. Output is rule-based pattern detection, not financial advice; no strategy wins every trade and no filter can guarantee a setup is not a fake. "Rule-complete" means every SMC gate (liquidity sweep, real structure shift, fresh order block, FVG, premium/discount, costs) passed and the replay edge is not negative. For gold and silver the Metals Desk adds session, volatility, chop, trend, news and margin-survival gates plus a direction lock; with a small balance even 0.01 lot can be too large for the stop, and the app will say so instead of showing an entry. Forex/metal feeds carry no true exchange volume: there, relative volume and profiles are range/time-at-price proxies and are labelled as such. Costs use typical spreads (override in Position Size). US holidays are not modelled. Forward-test on demo and manage risk.
   Data: Twelve Data REST API (forex, metals, stocks, ETF, crypto; futures/indices depend on your plan). Backup feed: Tiingo REST (forex, gold/silver, crypto and US stocks/ETF via IEX; no indices or futures) takes over when Twelve Data fails or its credits run out; the free Tiingo plan allows 50 requests per hour, 1,000 per day and 500 symbols per month. Open this file locally in a browser. Your API key is saved only in this browser (localStorage). Without a key the app runs on DEMO data.
 </footer>
 <nav id="tabs" aria-label="Sections"><button data-t="chart"><i>📈</i>Chart</button><button data-t="sig"><i>🎯</i>Signal</button><button data-t="jr"><i>🧭</i>Journey</button><button data-t="desk"><i>🛠</i>Desks</button><button data-t="scr"><i>🔎</i>Screener</button><button data-t="more"><i>☰</i>More</button></nav>
@@ -2470,7 +2470,7 @@ const agg=(c,k)=>{const o=[];for(let e=c.length;e>0;e-=k){const q=c.slice(Math.m
 function walk(c,from,d,sl,tp,entry,risk,slOnlyFirst){
   const r1=Math.abs(tp-entry)/risk;
   for(let k=from;k<c.length;k++){
-    if(d>0?c[k].l<=sl:c[k].h>=sl)return{r:-1,k};
+    if(d>0?c[k].l<=sl:c[k].h>=sl){const gap=k>from&&(d>0?c[k].o<sl:c[k].o>sl);return{r:gap?(c[k].o-entry)*d/risk:-1,k}}
     if(!(slOnlyFirst&&k===from)&&(d>0?c[k].h>=tp:c[k].l<=tp))return{r:r1,k};
     if(k-from>=60)return{r:(c[k].c-entry)*d/risk,k};
   }
@@ -5798,7 +5798,7 @@ function ev(){let g;try{g=govState()}catch(e){return null}
  ['Expectancy > 0,10R & batas bawah 95% > 0,05R',n>=30&&m>.1&&lo>.05,m.toFixed(2)+'R · LB '+lo.toFixed(2)+'R'],
  ['Profit factor ≥ 1,3',n>0&&pf>=1.3,pf.toFixed(2)],
  ['≥ 80% trade memakai harga MT5',n>0&&mt>=.8,Math.round(mt*100)+'%'],
- ['Risk governor tidak menjeda',!g.paused,g.paused?g.msg:'aktif & aman']];
+ ['Risk governor tidak menjeda',!g.paused,g.paused?g.msg:'aktif & aman'],(window.__cgFillCheck?window.__cgFillCheck():['Biaya eksekusi nyata tercatat',false,'modul tidak termuat'])];
  return{C,pass:C.every(x=>x[1]),n,src,isMT,cap:C.every(x=>x[1])?1:.5,errs:(window.__E||[])}}
 const css=document.createElement('style');css.textContent='#cgB{position:fixed;left:8px;bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:99999;font:600 12px system-ui,sans-serif;padding:7px 10px;border-radius:999px;border:1px solid #2a3550;background:#0d1322;color:#e6ebf5;cursor:pointer}#cgB.ok{border-color:#1fbf75;color:#1fbf75}#cgB.no{border-color:#e0a030;color:#e0a030}#cgP{position:fixed;left:8px;bottom:calc(106px + env(safe-area-inset-bottom,0px));z-index:99999;width:min(360px,calc(100vw - 16px));max-height:60vh;overflow:auto;background:#0d1322;color:#e6ebf5;border:1px solid #2a3550;border-radius:12px;padding:12px;font:12px/1.5 system-ui,sans-serif;display:none}#cgP h4{margin:0 0 6px;font-size:13px}#cgP .r{display:flex;gap:6px;margin:3px 0}#cgP button{margin:6px 6px 0 0;padding:5px 9px;border-radius:8px;border:1px solid #2a3550;background:#16203a;color:#e6ebf5;font-size:12px}';document.head.appendChild(css);
 const B=document.createElement('button'),P=document.createElement('div');B.id='cgB';P.id='cgP';document.body.append(B,P);B.onclick=()=>{P.style.display=P.style.display==='block'?'none':'block';draw()};
@@ -5841,5 +5841,22 @@ window.__cgExtra=function(P){try{const g=govState();let lk=null;try{lk=JSON.pars
 }catch(e){__elog(e)}};})();
 
 </script>
+<script>
+/* v2.3 EXECUTION QUALITY: fill nyata vs rencana (slippage dalam R), terhubung ke Credibility Gate */
+(function(){const K='cg:fills',ld=()=>{try{return JSON.parse(localStorage.getItem(K)||'[]')}catch(e){return[]}},sv=a=>{try{localStorage.setItem(K,JSON.stringify(a.slice(-500)))}catch(e){__elog(e)}};
+function stats(a){const s=a.map(f=>f.slipR).sort((x,y)=>x-y),n=s.length;if(!n)return null;const q=p=>s[Math.min(n-1,Math.floor(p*n))];return{n,mean:s.reduce((p,x)=>p+x,0)/n,med:q(.5),p90:q(.9)}}
+function parse(t){const w=String(t||'').trim().split(/\s+/),sym=w[0],sd=(w[1]||'').toUpperCase(),[plan,fill,sl]=w.slice(2,5).map(Number),ex=w[5]==null?0:Number(w[5]);
+ if(!sym||!/^[LS]$/.test(sd)||![plan,fill,sl,ex].every(Number.isFinite))return null;const d=sd==='L'?1:-1,risk=Math.abs(plan-sl);if(!risk||(d>0?sl>=plan:sl<=plan))return null;
+ return{t:Date.now(),sym,side:sd,plan,fill,sl,extraR:ex,slipR:+(((fill-plan)*d)/risk+ex).toFixed(4)}}
+window.__cgParseFill=parse;
+window.__cgFillCheck=function(){const s=stats(ld());return['Biaya eksekusi nyata: ≥ 20 fill tercatat, slippage rata-rata ≤ 0,10R',!!s&&s.n>=20&&s.mean<=.1,s?s.n+' fill · rata-rata '+s.mean.toFixed(2)+'R · p90 '+s.p90.toFixed(2)+'R':'0/20 (catat lewat panel)']};
+const prev=window.__cgExtra;window.__cgExtra=function(P,r){if(prev)prev(P,r);try{const a=ld(),s=stats(a),d=document.createElement('div');d.style.cssText='margin:8px 0 0;color:#8a94ab';d.textContent='Eksekusi nyata: '+(s?s.n+' fill · slippage rata-rata '+s.mean.toFixed(2)+'R · median '+s.med.toFixed(2)+'R · p90 '+s.p90.toFixed(2)+'R':'belum ada fill tercatat');P.appendChild(d);
+ const mk=(t,fn)=>{const x=document.createElement('button');x.textContent=t;x.onclick=fn;P.appendChild(x)};
+ mk('Catat fill',()=>{const v=prompt('Format: SIMBOL L/S RENCANA_ENTRY FILL_NYATA SL [BIAYA_TAMBAHAN_R]\nContoh: XAUUSD L 2345.5 2345.9 2338 0.02');if(v==null)return;const f=parse(v);if(!f){alert('Format tidak valid. SL harus di sisi yang benar dari entry.');return}const b=ld();b.push(f);sv(b)});
+ mk('Ekspor fill (CSV)',()=>{const h='t,sym,side,plan,fill,sl,extraR,slipR',x=[h].concat(a.map(f=>[new Date(f.t).toISOString(),f.sym,f.side,f.plan,f.fill,f.sl,f.extraR,f.slipR].join(','))).join('\n'),l=document.createElement('a');l.href=URL.createObjectURL(new Blob([x],{type:'text/csv'}));l.download='fills.csv';document.body.appendChild(l);l.click();setTimeout(()=>l.remove(),500)});
+}catch(e){__elog(e)}}})();
+
+</script>
+<script>if(typeof esc==='undefined'){document.body.insertAdjacentHTML('afterbegin','<div style="position:fixed;z-index:999999;inset:0 0 auto 0;padding:12px;background:#b00020;color:#fff;font:600 14px system-ui">Build tidak lengkap: skrip utama tidak termuat. Deploy file index.html hasil build (node build.mjs), bukan file di src/.</div>')}</script>
 </body>
 </html>
