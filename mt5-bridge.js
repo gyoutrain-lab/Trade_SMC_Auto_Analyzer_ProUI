@@ -3,7 +3,8 @@
  *
  *   MT5 (EA SMC_Bridge.mq5) --POST /ingest--> bridge --HTTP + WebSocket--> aplikasi SMC (browser)
  *
- * Hanya DATA HARGA. Bridge ini tidak punya endpoint akun, saldo, atau order.
+ * Data harga + data akun HANYA BACA (tambahan untuk Capital Plan, dari EA SMC_Account.mq5). Tidak ada endpoint order.
+ *   EA akun --POST /ingest-account--> bridge <--GET /account-- Capital Plan (index.html)
  *
  * Jalankan:   node mt5-bridge.js
  * r14: bridge juga menyajikan aplikasi: taruh file aplikasi (index.html atau *.html) di folder ini lalu buka http://127.0.0.1:8765/
@@ -34,6 +35,25 @@ const safeEq = (a, b) => { a = Buffer.from(String(a || '')); b = Buffer.from(Str
 const SYM = new Map();          // nama MT5 -> {bid,ask,t,at,tf:{M1:[[t,o,h,l,c,v]...]}}
 const STAT = { off: null, skew: [], lastIngest: 0, ticks: 0, needSync: true };
 const clients = new Set();
+
+/* ---------- akun (dari SMC_Account.mq5, hanya baca) ---------- */
+let ACC = null, accAt = 0, accUp = false;
+const num = (v, d) => { v = +v; return Number.isFinite(v) ? v : (d || 0); };
+const str = (v, n) => String(v == null ? '' : v).slice(0, n || 80);
+function ingestAccount(b) {
+  if (!b || !b.account) throw new Error('account kosong');
+  const off = Math.round(num(b.off) / 900) * 900, U = t => (num(t) - off) * 1000, a = b.account;
+  const A = { bal: num(a.bal), eq: num(a.eq), cur: str(a.cur, 8), mode: str(a.mode, 10), server: str(a.server, 60), ml: num(a.ml) };
+  const positions = (Array.isArray(b.positions) ? b.positions : []).slice(0, 100)
+    .map(p => ({ s: str(p && p.s, 40), d: num(p && p.d), v: num(p && p.v), pl: num(p && p.pl) }));
+  const deals = (Array.isArray(b.deals) ? b.deals : []).slice(0, 500)
+    .map(d => ({ t: U(d && d.t), s: str(d && d.s, 40), net: num(d && d.net) }));
+  const symbols = (Array.isArray(b.symbols) ? b.symbols : []).slice(0, 200)
+    .map(x => x ? ({ s: str(x.s, 40), cm: str(x.cm, 40), ts: num(x.ts), tv: num(x.tv), vmin: num(x.vmin), vstep: num(x.vstep), mg1: num(x.mg1), exp: num(x.exp) > 0 ? num(x.exp) - off : 0 }) : null)
+    .filter(x => x && x.s);
+  ACC = { account: A, positions, deals, dayStart: U(b.dayStart), symbols };
+  accAt = Date.now();
+}
 
 function entry(s) {
   let e = SYM.get(s);
@@ -73,7 +93,7 @@ function originOk(req) {
 function cors(res) {
   const req = res.req, o = req && req.headers.origin;
   if (o && originOk(req)) { res.setHeader('Access-Control-Allow-Origin', o); res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Allow-Private-Network', 'true'); }
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Bridge-Key');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Bridge-Key, X-Key, X-Read-Key');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Cache-Control', 'no-store');
 }
@@ -84,26 +104,30 @@ const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (req.method === 'OPTIONS') { cors(res); res.writeHead(204); return res.end(); }
 
-  if (u.pathname === '/ingest' && req.method === 'POST') {
-    if (!safeEq(req.headers['x-bridge-key'], KEYS.ingest)) return send(res, 401, { ok: false, err: 'kunci ingest salah' });
+  if ((u.pathname === '/ingest' || u.pathname === '/ingest-account') && req.method === 'POST') {
+    if (!safeEq(req.headers['x-bridge-key'] || req.headers['x-key'], KEYS.ingest)) return send(res, 401, { ok: false, err: 'kunci ingest salah' });
     let n = 0; const chunks = [];
     let big = false;
     req.on('data', c => { if (big) return; n += c.length; if (n > MAXBODY) { big = true; chunks.length = 0; send(res, 413, { ok: false, err: 'payload terlalu besar' }); } else chunks.push(c); });
     req.on('end', () => {
       if (big) return;
       let j; try { j = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch (e) { return send(res, 400, { ok: false, err: 'JSON rusak' }); }
-      try { ingest(j); } catch (e) { return send(res, 400, { ok: false, err: String(e.message) }); }
+      try { if (u.pathname === '/ingest-account') ingestAccount(j); else ingest(j); } catch (e) { return send(res, 400, { ok: false, err: String(e.message) }); }
       send(res, 200, { ok: true, resync: STAT.needSync });
     });
     return;
   }
 
-  if (req.method === 'GET' && (u.pathname === '/health' || u.pathname === '/symbols' || u.pathname === '/candles' || u.pathname === '/tick')) {
+  if (req.method === 'GET' && (u.pathname === '/health' || u.pathname === '/symbols' || u.pathname === '/candles' || u.pathname === '/tick' || u.pathname === '/account')) {
     if (!readAllowed(u, req)) return send(res, 401, { ok: false, err: originOk(req) ? 'read key salah (kunci baca = 24 karakter dari konsol bridge; bukan kunci Twelve Data / BridgeKey EA)' : 'origin ditolak: ' + req.headers.origin + ' (buka aplikasi dari alamat bridge, atau jalankan dengan ALLOW_ORIGINS)' });
     const now = Date.now();
+    if (u.pathname === '/account') {
+      if (!ACC) return send(res, 200, { ok: true, account: null, err: 'EA SMC_Account belum mengirim data' });
+      return send(res, 200, Object.assign({ ok: true, ageMs: now - accAt }, ACC));
+    }
     if (u.pathname === '/health') {
       const sk = STAT.skew.length ? STAT.skew.slice().sort((a, b) => a - b)[STAT.skew.length >> 1] : null;
-      return send(res, 200, { ok: true, ver: 1, symbols: SYM.size, ingestAgeMs: STAT.lastIngest ? now - STAT.lastIngest : null, offsetSec: STAT.off, clockSkewMs: sk, clients: clients.size });
+      return send(res, 200, { ok: true, ver: 1, symbols: SYM.size, ingestAgeMs: STAT.lastIngest ? now - STAT.lastIngest : null, offsetSec: STAT.off, clockSkewMs: sk, clients: clients.size, account: true, accountAgeMs: accAt ? now - accAt : null });
     }
     if (u.pathname === '/symbols') {
       return send(res, 200, { ok: true, symbols: [...SYM.values()].map(e => ({ s: e.s, bid: e.bid, ask: e.ask, t: e.t, ageMs: e.at ? now - e.at : null, tfs: Object.keys(e.tf) })) });
@@ -191,6 +215,12 @@ server.on('upgrade', (req, socket) => {
 });
 setInterval(() => broadcast(JSON.stringify({ type: 'ping', t: Date.now() })), 15000);
 
+setInterval(() => {
+  const aa = accAt ? Date.now() - accAt : null;
+  if (!accUp && aa != null && aa < 10000) { accUp = true; console.log('[OK] EA akun (SMC_Account) terhubung. Capital Plan bisa membaca akun.'); }
+  else if (accUp && (aa == null || aa > 30000)) { accUp = false; console.log('[!] EA akun berhenti mengirim data (' + Math.round(aa / 1000) + ' dtk). Cek EA SMC_Account di MT5.'); }
+}, 5000);
+
 /* peringatan jam: offset server salah => candle bergeser */
 setInterval(() => {
   if (STAT.skew.length < 10) return;
@@ -205,5 +235,6 @@ server.listen(PORT, HOST, () => {
   console.log('Buka aplikasi di PC ini: http://' + (LOOPBACK ? HOST : '127.0.0.1') + ':' + PORT + '/   (taruh file aplikasi di folder ini sebagai index.html)');
   console.log('Kunci EA (BridgeKey) : ' + KEYS.ingest);
   if (!LOOPBACK) console.log('Kunci baca (HP/LAN)  : ' + KEYS.read + '   -> http://' + (ips[0] || 'IP-PC') + ':' + PORT + '/?k=' + KEYS.read);
+  console.log('Data akun (baca saja): EA SMC_Account -> /ingest-account, dibaca Capital Plan lewat /account (kunci EA sama)');
   console.log('Menunggu data dari EA SMC_Bridge di MT5...');
 });
