@@ -1,0 +1,1 @@
+{"name":"smc-analyzer","version":"2.2.0","private":true,"type":"module","scripts":{"build":"node build.mjs","test":"node build.mjs --check && node tests/smoke.mjs && node tests/golden.mjs"}}
