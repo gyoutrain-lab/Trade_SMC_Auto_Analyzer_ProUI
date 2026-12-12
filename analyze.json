@@ -1,0 +1,86 @@
+{
+ "seed1": {
+  "swings": 48,
+  "analyzeKeys": [
+   "V",
+   "atr",
+   "eq",
+   "events",
+   "fvgs",
+   "fz",
+   "obs",
+   "pd",
+   "sweeps",
+   "swings",
+   "trend"
+  ],
+  "obs": 21,
+  "fvgs": 39,
+  "trend": -1,
+  "aggLen": 150,
+  "aggLast": {
+   "t": 1700536400000,
+   "o": 2052.59,
+   "h": 2054.55,
+   "l": 2044.16,
+   "c": 2045.49,
+   "v": 0
+  }
+ },
+ "seed7": {
+  "swings": 47,
+  "analyzeKeys": [
+   "V",
+   "atr",
+   "eq",
+   "events",
+   "fvgs",
+   "fz",
+   "obs",
+   "pd",
+   "sweeps",
+   "swings",
+   "trend"
+  ],
+  "obs": 17,
+  "fvgs": 38,
+  "trend": -1,
+  "aggLen": 150,
+  "aggLast": {
+   "t": 1700536400000,
+   "o": 2051.38,
+   "h": 2054.97,
+   "l": 2047.92,
+   "c": 2049.96,
+   "v": 0
+  }
+ },
+ "seed42": {
+  "swings": 30,
+  "analyzeKeys": [
+   "V",
+   "atr",
+   "eq",
+   "events",
+   "fvgs",
+   "fz",
+   "obs",
+   "pd",
+   "sweeps",
+   "swings",
+   "trend"
+  ],
+  "obs": 13,
+  "fvgs": 41,
+  "trend": -1,
+  "aggLen": 150,
+  "aggLast": {
+   "t": 1700536400000,
+   "o": 2079.3,
+   "h": 2080.75,
+   "l": 2071.89,
+   "c": 2073.56,
+   "v": 0
+  }
+ }
+}
