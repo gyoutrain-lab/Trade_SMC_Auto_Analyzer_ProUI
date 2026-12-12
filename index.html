@@ -387,7 +387,7 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 </head>
 <body>
 <header>
-  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r44 · Core-6 decision · Evidence scorecard · shadow forward-test · Tail-spike repair · 7-step strip · Trade ticket · Walk-forward</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
+  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r46 · Auto-backtest + Pedoman · Credibility v3 · Core-6 decision · Evidence scorecard · shadow forward-test · Tail-spike repair · 7-step strip · Trade ticket · Walk-forward</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
   <input id="key" type="password" placeholder="Optional: Twelve Data key (backup only; every symbol runs keyless)" title="Stored only in this browser"><button id="testKey">Test key</button><input id="tik" type="password" autocomplete="off" placeholder="Optional: Tiingo key (cadangan screener jika Twelve Data habis)" title="Tersimpan hanya di browser ini. Daftar gratis: tiingo.com, lalu Account, API, Token (tiingo.com/account/api/token)"><button id="testTik" title="Uji key Tiingo dan cakupan data: FX, emas, crypto, saham (memakai sekitar 4 request dari jatah 50 per jam)">Test Tiingo</button><button id="netChk">Network check</button><select id="dsrc" class="adv" title="Where candles come from"><option value="auto">Source: Smart (MT5 Bridge if set, Twelve Data for FX/stocks if key, Tiingo when Twelve Data runs out, Binance for gold/crypto)</option><option value="td">Source: Twelve Data first (uses credits)</option><option value="ti">Source: Tiingo first (gratis, 50 request/jam)</option><option value="mt5">Source: MT5 Bridge only (EA lokal, tanpa fallback)</option><option value="free">Source: free feeds only</option></select><input id="kfp" class="adv" type="text" placeholder="Optional: feed Worker URL (Kraken/Yahoo relay)" title="Your own Cloudflare Worker, see feed-proxy.js" style="width:210px"><input id="tdp" type="text" placeholder="Optional: proxy URL (if Twelve Data is blocked)" title="Your own Cloudflare Worker URL; leave empty normally" style="width:190px"><input id="tip" type="text" placeholder="Optional: proxy URL (if Tiingo is blocked)" title="Hanya jika browser memblokir api.tiingo.com (CORS/ISP). Worker Anda harus meneruskan path dan query ke https://api.tiingo.com. Kosongkan normalnya." style="width:190px">
   <input id="sym" type="text" value="XAU/USD" list="symlist" title="Twelve Data symbol">
   <datalist id="symlist"><option>XAU/USD<option>XAG/USD<option>EUR/USD<option>GBP/USD<option>USD/JPY<option>AUD/USD<option>SPY<option>QQQ<option>GLD<option>AAPL<option>NVDA<option>BTC/USD<option>ETH/USD<option>GBP/JPY<option>EUR/JPY<option>USD/CAD<option>IWM<option>MSFT<option>TSLA</datalist>
@@ -478,6 +478,7 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
     <div class="row" style="gap:6px;margin-bottom:6px"><button type="button" id="gdPreset">Modal $10 · 1:500</button><select id="gdAcct" aria-label="Tipe akun"><option value="std">Akun standar</option><option value="cent">Akun cent</option></select><label class="chk"><input type="checkbox" id="gdCompact"> Ringkas (lipat detail 7 langkah)</label><label class="chk" title="Tahan ENTRY bila harga bukan dari MT5 broker Anda"><input type="checkbox" id="mt5Req"> Wajib MT5</label></div>
     <div id="gdOut"><div class="hint">Menunggu data chart…</div></div>
   </div>
+  <div class="card"><h3>Pedoman Terverifikasi Backtest · otomatis</h3><div id="pgOut"><div class="hint">Menunggu data…</div></div></div>
   <div class="card"><h3>Trade Signal</h3><div id="sigCard"></div></div>
   <div class="card" data-tab="sig"><h3>Candle movement · TF profile</h3><div id="mvc"></div></div>
   <div class="card" data-tab="sig"><h3>CRT · Candle Range Theory (synced with SMC)</h3><div id="crtc"></div></div>
@@ -539,7 +540,7 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 </aside>
 </main>
 <footer>
-  Educational tool. v2.1 Credibility Gate + Evidence Engine: sinyal baru berstatus LAYAK LIVE bila bukti forward test (n>=100, expectancy dan batas bawah 95% positif, PF>=1.3, mayoritas harga MT5, biaya eksekusi nyata terukur, parameter terkunci) terpenuhi; selama belum, mode PAPER dan risiko dibatasi 0,5%. Output is rule-based pattern detection, not financial advice; no strategy wins every trade and no filter can guarantee a setup is not a fake. "Rule-complete" means every SMC gate (liquidity sweep, real structure shift, fresh order block, FVG, premium/discount, costs) passed and the replay edge is not negative. For gold and silver the Metals Desk adds session, volatility, chop, trend, news and margin-survival gates plus a direction lock; with a small balance even 0.01 lot can be too large for the stop, and the app will say so instead of showing an entry. Forex/metal feeds carry no true exchange volume: there, relative volume and profiles are range/time-at-price proxies and are labelled as such. Costs use typical spreads (override in Position Size). US holidays are not modelled. Forward-test on demo and manage risk.
+  Educational tool. v3 Credibility Gate + Evidence Engine (fail-closed, batas bawah bootstrap terkoreksi, dedup trade berkorelasi, uji nol, walk-forward 4 lipatan, skor dua sumbu): sinyal baru berstatus LAYAK LIVE bila bukti forward test (n>=100, expectancy dan batas bawah 95% positif, PF>=1.3, mayoritas harga MT5, biaya eksekusi nyata terukur, parameter terkunci) terpenuhi; selama belum, mode PAPER dan risiko dibatasi 0,5%. Output is rule-based pattern detection, not financial advice; no strategy wins every trade and no filter can guarantee a setup is not a fake. "Rule-complete" means every SMC gate (liquidity sweep, real structure shift, fresh order block, FVG, premium/discount, costs) passed and the replay edge is not negative. For gold and silver the Metals Desk adds session, volatility, chop, trend, news and margin-survival gates plus a direction lock; with a small balance even 0.01 lot can be too large for the stop, and the app will say so instead of showing an entry. Forex/metal feeds carry no true exchange volume: there, relative volume and profiles are range/time-at-price proxies and are labelled as such. Costs use typical spreads (override in Position Size). US holidays are not modelled. Forward-test on demo and manage risk.
   Data: Twelve Data REST API (forex, metals, stocks, ETF, crypto; futures/indices depend on your plan). Backup feed: Tiingo REST (forex, gold/silver, crypto and US stocks/ETF via IEX; no indices or futures) takes over when Twelve Data fails or its credits run out; the free Tiingo plan allows 50 requests per hour, 1,000 per day and 500 symbols per month. Open this file locally in a browser. Your API key is saved only in this browser (localStorage). Without a key the app runs on DEMO data.
 </footer>
 <nav id="tabs" aria-label="Sections"><button data-t="chart"><i>📈</i>Chart</button><button data-t="sig"><i>🎯</i>Signal</button><button data-t="jr"><i>🧭</i>Journey</button><button data-t="desk"><i>🛠</i>Desks</button><button data-t="scr"><i>🔎</i>Screener</button><button data-t="more"><i>☰</i>More</button></nav>
@@ -1189,7 +1190,7 @@ function analyze(c,n){
 /* Volume embedded in structure: relative volume (RV) per candle, break validation, per-leg volume profile */
 function vstruct(c,A){
   const L=c.length,GV=gapInfo(c),real=c.some(x=>x.v>0),w=c.map(k=>real?k.v:Math.max(k.h-k.l,1e-9)),rv=[];let sm=0;
-  for(let i=0;i<L;i++){const n=Math.min(i,20);rv[i]=n>=5?w[i]/((sm/n)||1):1;sm+=w[i];if(i>=20)sm-=w[i-20]}
+  for(let i=0;i<L;i++){const n=Math.min(i,20);let s=0;for(let j=i-n;j<i;j++)s+=w[j];const av=n?s/n:0;rv[i]=n>=5&&av>1e-9?Math.min(w[i]/av,50):1}
   A.events.forEach(e=>{let m=0,n=0;for(let j=e.from;j<=e.idx;j++){m+=rv[j];n++}
     e.rv=rv[e.idx];e.lrv=m/n;e.body=Math.abs(c[e.idx].c-c[e.idx].o)/A.atr[e.idx];e.ok=(e.rv>=RB.rv||e.lrv>=RB.lrv)&&e.body>=RB.body;
     e.cb=(c[e.idx].c-e.level)*e.dir/A.atr[e.idx];
@@ -2128,16 +2129,16 @@ async function load(force){
   if(live)try{const hd=await pH;if(!hd)throw 0;if(tok!==S.tok)return;S.htfTrend=analyze(hd,n).trend}catch(e){__elog(e)}
   S.sig=buildSignal(data,S.A,S.htfTrend,data.px,{sym});if(S.closed&&S.sig.entry!=null)S.sig.sub='Market closed or stale: plan applies at the next open · '+S.sig.sub;
   const LT={'5m':'1m','15m':'5m','1h':'15m','4h':'1h','1d':'4h'};
-  if(live&&LT[tf]&&$('#lyCV').checked)try{const lf=await pL;if(!lf)throw 0;S.cp=cprofile(S.candles,lf.lv?lf.concat([lf.lv]):lf,tf)}catch(e){__elog(e)}
+  if(live&&LT[tf]&&$('#lyCV').checked)try{const lf=await pL;if(!lf)throw 0;if(tok!==S.tok)return;S.cp=cprofile(S.candles,lf.lv?lf.concat([lf.lv]):lf,tf)}catch(e){__elog(e)}
   const sg0=S.sig;
-  if(live&&sg0.entry!=null&&sg0.inZone&&LT[tf])try{const ld=await pL;if(!ld)throw 0;const la=analyze(ld,n),e=la.events[la.events.length-1],tt=sg0.tapT||0;sg0.conf=!!(e&&e.dir===sg0.dir&&e.real&&ld.length-1-e.idx<=12&&ld[e.idx].t>=tt-TFMS[tf]/2)}catch(x){__elog(x)}
+  if(live&&sg0.entry!=null&&sg0.inZone&&LT[tf])try{const ld=await pL;if(!ld)throw 0;if(tok!==S.tok)return;const la=analyze(ld,n),e=la.events[la.events.length-1],tt=sg0.tapT||0;sg0.conf=!!(e&&e.dir===sg0.dir&&e.real&&ld.length-1-e.idx<=12&&ld[e.idx].t>=tt-TFMS[tf]/2)}catch(x){__elog(x)}
   if(tok!==S.tok)return;const lc=S.candles[S.candles.length-1],pc=data[Math.max(0,data.length-25)].c,chg=(lc.c-pc)/pc*100;S._pc=pc;
   $('#px').innerHTML=`${fmt(lc.c)} <span class="${chg>=0?'up':'dn'}" style="font-size:12px">${chg>=0?'+':''}${chg.toFixed(2)}%</span>`;
   const key=sym+tf+S.sig.status+'|'+(S.sig.entry!=null?fmt(S.sig.entry):'')+(S.sig.conf?'|C':'')+(S.sig.react?'|R':'');
   if(S.lastKey!==null&&key!==S.lastKey){const m=`${sym} ${tf}: ${S.sig.status}${S.sig.entry!=null?' @ '+fmt(S.sig.entry):''}`;log(m);if(S.sig.entry!=null&&tierOK(S.sig))notify(m)}
   else if(S.lastKey===null)log(`Loaded ${sym} ${tf}: ${S.sig.status}`);
   S.lastKey=key;S.offset=Math.min(S.offset,Math.max(0,data.length-20));try{renderPanel()}catch(e){log('panel: '+(e&&e.message))}draw();
-  if(S.sig.entry!=null&&tierOK(S.sig)&&!S.demo)autoBT(data,n,tf,sym,()=>tok!==S.tok);
+  if(!S.demo&&(window.__v4gate?window.__v4gate(sym,tf,n):true))autoBT(data,n,tf,sym,()=>tok!==S.tok);
   if(live&&S.sig.entry!=null&&tierOK(S.sig)&&INFO(sym).cls==='metal')runMetals();
   if(live&&INFO(sym).cls==='metal')swingRun();else renderSw();
   autoJourney(data,n,tf,sym,()=>tok!==S.tok);
@@ -2146,7 +2147,7 @@ async function load(force){
 async function autoBT(data,n,tf,sym,abort){
   const key=S.btKey;if(S.btc[key]||S.btBusy===key||data.length<220)return;
   S.btBusy=key;renderPanel();
-  try{const R=await runBT(data,n,tf,sym,abort);if(R){S.btc[key]={R,V:stats(R.V)};renderPanel();draw()}}
+  try{let d=data;try{const dp=await btDeep(sym,tf);if(dp&&dp.length>d.length)d=dp}catch(e){}const R=await runBT(d,n,tf,sym,abort);if(R){S.btc[key]={R,V:stats(R.V),len:d.length};(window.__v4last=window.__v4last||{})[sym+'|'+tf]={key,t:Date.now()};renderPanel();draw();window.__v4auto&&window.__v4auto(key,d,n,tf,sym)}}
   catch(e){__elog(e)}finally{if(S.btBusy===key)S.btBusy=null;if(S.btKey===key)renderPanel()}
 }
 
@@ -2318,7 +2319,7 @@ async function scan0(){
   const st=$('#scStyle').value,n=clamp(+$('#swl').value||5,2,15),list=[...new Set($('#wl').value.split(/[\s,]+/).filter(Boolean).map(s=>s.toUpperCase()).filter(s=>!($('#scExec')&&$('#scExec').checked)||EXEC_OK(s)))],useH=$('#scHtf').checked,D=(S.D=S.D||{});
   S.scan=[];S.stop=false;
   const t0=Date.now(),total=list.length;let done=0;
-  const build=(sym,h)=>{const d=D[sym],A=analyze(d,n);S.cur=sym;try{return{sym,A,h,sg:buildSignal(d,A,h,d.px),am:amd(d,A,vprofile(d,LB[st]))}}finally{S.cur=null}};
+  const build=(sym,h)=>{const d=D[sym],A=analyze(d,n);const pv=S.cur;S.cur=sym;try{return{sym,A,h,sg:buildSignal(d,A,h,d.px),am:amd(d,A,vprofile(d,LB[st]))}}finally{S.cur=pv}};
   $('#prog').textContent=`Scanning ${total} symbols in parallel…`;
   /* satu putaran: candle utama + HTF diambil bersamaan per simbol, simbol berjalan paralel, tabel terisi progresif */
   await scPool(list,SC_CONC,async sym=>{
@@ -2328,18 +2329,19 @@ async function scan0(){
       if(S.stop)return;
       D[sym]=d;const r=build(sym,ha?ha.trend:null);if(ha)r.ha=ha.atr[ha.atr.length-1];S.scan.push(r)
     }catch(e){S.scan.push({sym,err:e.message})}
-    done++;$('#prog').textContent=`Scanning ${done}/${total} · ${Math.round((Date.now()-t0)/1000)}s`;try{renderScan()}catch(e){__elog(e)}
+    done++;$('#prog').textContent=`Scanning ${done}/${total} · ${Math.round((Date.now()-t0)/1000)}s`;if(!scan0._t)scan0._t=setTimeout(()=>{scan0._t=0;try{renderScan()}catch(e){__elog(e)}},250)
   });
-  S.cur=null;
+  clearTimeout(scan0._t);scan0._t=0;S.cur=S.sym||null;
   const top=S.scan.filter(r=>!r.err&&r.sg.entry!=null);
   $('#prog').textContent=S.stop?'stopped':`done in ${Math.round((Date.now()-t0)/1000)}s · ${top.length} setup(s)`+(useH?'':' (no HTF check)');
   S.scan.forEach(r=>{if(!r.err)r._gp=gdPick(r)});
   if(top.length){const b=top.sort((a,b)=>b.sg.score-a.sg.score)[0];log(`Screener ${STYLE[st]}: best ${b.sym} ${b.sg.status} @ ${fmt(b.sg.entry,b.sym)}`)}
   {const pk=S.scan.filter(r=>r._gp).map(r=>({r,g:r._gp})).sort(gpSort);pk.slice(0,5).forEach(x=>gpAlarm(x.r))}
+  try{renderScan()}catch(e){__elog(e)}
 }
 /* Scan manual selalu mencoba semua sumber dari awal: catatan 'sumber mati' sementara dihapus (penolakan HTTP 403/451 Binance tetap diingat 30 mnt) */
 function resetDead(){const now=Date.now();for(const k in BN.dead)if(BN.dead[k]<=now)delete BN.dead[k];try{KF.dead={}}catch(e){__elog(e)}WP._wd=0;for(const k in WP)if(/^[dn]:/.test(k))delete WP[k];if(TI.why==='jaringan'){TI.off=0;TI.nf=0;TI.badge()}}
-async function scan(){if(S.scanBusy)return;S.scanBusy=true;try{resetDead();await scan0()}finally{S.scanBusy=false}}
+async function scan(){if(S.scanBusy){S.stop=true;for(let i=0;i<60&&S.scanBusy;i++)await sleep(100);if(S.scanBusy)return}S.scanBusy=true;try{resetDead();await scan0()}finally{S.scanBusy=false}}
 function useCr(k){const day=new Date().toISOString().slice(0,10);let o={};try{o=JSON.parse(localStorage.getItem('tdcr')||'{}')}catch(e){__elog(e)}if(o.d!==day)o={d:day,n:0};o.n+=k;try{localStorage.setItem('tdcr',JSON.stringify(o))}catch(e){__elog(e)}$('#cr').textContent='credits today ≈ '+o.n+'/'+CRL()+(store('tdout')===day?' · LIMIT HIT: using cache':'');return o.n}
 function sbuild(sym,h,st,n){const d=S.D[sym],A=analyze(d,n);S.cur=sym;const r={sym,A,h,sg:buildSignal(d,A,h,d.px),am:amd(d,A,vprofile(d,LB[st]))};S.cur=null;return r}
 async function livePx(sym){if(MT.use(sym,'1m')){try{const p=await MT.px1(sym);if(p>0)return p}catch(e){MT.fail(e);if(MT.mode()==='mt5'&&!(e&&e.ns))throw e}}if(BN.ok(sym)){try{const p=await bnPx(sym);if(p>0)return p+bkoOff(sym)}catch(e){__elog(e)}}try{const d=await kfTd(sym,'1m'),p=d.lv?d.lv.c:d.px;if(p>0)return p}catch(e){__elog(e)}if(!TDK())return null;await slot();
@@ -2521,7 +2523,7 @@ async function backtest(){
   const row=(g,a)=>{const x=stats(a);if(!x.n)return`<tr style="cursor:default"><td>${g}</td><td>0</td><td colspan="4">–</td></tr>`;return`<tr style="cursor:default"><td>${g}</td><td>${x.n}</td><td>${Math.round(x.w/x.n*100)}% <span class="warn">(≥${Math.round(x.lo*100)}%)</span></td><td class="${x.m>=0?'up':'dn'}">${x.m.toFixed(2)}R</td><td>${x.pf.toFixed(2)}</td><td>${x.dd.toFixed(1)}R</td></tr>`};
   const all=[...R.A,...R.B,...R.C],sp=INFO(S.sym,c[c.length-1].c).spr;
   $('#btOut').innerHTML=(S.demo?'<div class="hint"><b class="warn">DEMO data: this replay is not a real market.</b></div>':'')+`<table><thead><tr><th>Setup</th><th>Trades</th><th>Win (95% low)</th><th>Net exp.</th><th>PF</th><th>Max DD</th></tr></thead><tbody>${row('Grade A',R.A)}${row('Grade B',R.B)}${row('Grade C',R.C)}${row('All',all)}${row('A+ Rule-complete · limit',R.V)}${row('Tier B · gate keras lolos',R.TB||[])}${row('A+ Rule-complete · confirmed',R.VC)}${row('LIVE-STYLE · Tier A+B · 50% TP1 + BE + TP2',R.VL||[])}</tbody></table><div class="hint">${R.V.length<30?'<b class="warn">Under 30 verified trades: not statistically meaningful.</b> ':''}Net of spread+slippage (assumed spread ${fmt(sp)}, ×1.2). Replay sees only data up to each bar (no look-ahead). Limit fill at the zone; plan cancelled if price closes through the OB or hits TP1 before filling; SL is checked before TP inside a bar and TP is not credited on the fill bar; exit at TP1, no partials or trailing. "Confirmed" waits for a rejection candle and enters at its close. HTF bias is approximated from aggregated bars.${INFO(S.sym).cls==='metal'?' Metals: session (by candle time), volatility, chop, trend and value gates are replayed; the cross-asset direction lock, news and margin checks cannot be replayed.':''} Past replay does not guarantee future results; test several symbols and timeframes.</div>`;
-  try{$('#btOut').insertAdjacentHTML('beforeend',btVerdict(R.VL||[],c.length)+btFunnel(R.F,c.length)+btWF(R.V))}catch(e){__elog(e)}
+  try{$('#btOut').insertAdjacentHTML('beforeend',btVerdict(R.VL||[],c.length)+btFunnel(R.F,c.length)+btWF(R.V)+(window.__v3bt?window.__v3bt(R,c,tf):''))}catch(e){__elog(e)}
   renderPanel();
 }
 /* r38 FUNNEL: tunjukkan di gate mana setup SMC paling sering gugur pada data chart ini (replay, tanpa gate live: berita/margin/sniper) */
@@ -5787,11 +5789,11 @@ window.HLs=function(r,p,lab,kind,html){return HL(r.sym===String(S.sym||'').toUpp
 /* v2 CREDIBILITY GATE: bukti statistik, kunci parameter, kualitas data, batas risiko, log error */
 (function(){try{
 const q=s=>document.querySelector(s),ls=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lw=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-const fp=()=>['#swl','#spr','#vonly'].map(s=>{const e=q(s);return e?(e.type==='checkbox'?+e.checked:e.value):'-'}).join('|')+'|'+(ls('gdl')||2)+'|'+(ls('gcl')||3);
+const fp=()=>['#swl','#spr','#vonly','#sniper'].map(s=>{const e=q(s);return e?(e.type==='checkbox'?+e.checked:e.value):'-'}).join('|')+'|'+(ls('gdl')||2)+'|'+(ls('gcl')||3)+'|'+(typeof CH_ER!=='undefined'?CH_ER+','+CH_FL:'')+'|'+(typeof BBP!=='undefined'?JSON.stringify(BBP):'');
 function ev(){let g;try{g=govState()}catch(e){return null}
  let lk=null;try{lk=JSON.parse(ls('cg:lock')||'null')}catch(e){}
- const locked=!!lk,same=locked&&lk.fp===fp(),a=g.a.filter(e=>e.ct>=(lk?lk.t:Infinity)),rs=a.map(e=>e.r),n=rs.length,
- m=n?rs.reduce((p,x)=>p+x,0)/n:0,sd=n>1?Math.sqrt(rs.reduce((p,x)=>p+(x-m)**2,0)/(n-1)):0,lo=n>1?m-1.96*sd/Math.sqrt(n):0,
+ const locked=!!lk,same=locked&&lk.fp===fp(),a=(window.__cgDedup||(x=>x))(g.a.filter(e=>e.ct>=(lk?lk.t:Infinity))),rs=a.map(e=>e.r),n=rs.length,
+ m=n?rs.reduce((p,x)=>p+x,0)/n:0,sd=n>1?Math.sqrt(rs.reduce((p,x)=>p+(x-m)**2,0)/(n-1)):0,lo=n>1?(window.__cgLB?window.__cgLB(rs,m,sd,n):m-1.96*sd/Math.sqrt(n)):0,
  w=rs.filter(x=>x>0).reduce((p,x)=>p+x,0),l=-rs.filter(x=>x<0).reduce((p,x)=>p+x,0),pf=l?w/l:(w?9.99:0),mt=n?a.filter(e=>e.mt5===true).length/n:0,
  src=(typeof S!=='undefined'&&S.candles&&S.candles.src)||'',isMT=/MT5/i.test(src);
  const C=[['Parameter terkunci & tidak berubah',locked&&same,locked?(same?'sejak '+new Date(lk.t).toLocaleDateString():'BERUBAH: bukti lama tidak berlaku'):'belum dikunci'],
@@ -5799,11 +5801,11 @@ function ev(){let g;try{g=govState()}catch(e){return null}
  ['Expectancy > 0,10R & batas bawah 95% > 0,05R',n>=30&&m>.1&&lo>.05,m.toFixed(2)+'R · LB '+lo.toFixed(2)+'R'],
  ['Profit factor ≥ 1,3',n>0&&pf>=1.3,pf.toFixed(2)],
  ['≥ 80% trade memakai harga MT5',n>0&&mt>=.8,Math.round(mt*100)+'%'],
- ['Risk governor tidak menjeda',!g.paused,g.paused?g.msg:'aktif & aman'],(window.__cgFillCheck?window.__cgFillCheck():['Biaya eksekusi nyata tercatat',false,'modul tidak termuat'])];
+ ['Risk governor tidak menjeda',!g.paused,g.paused?g.msg:'aktif & aman'],(window.__cgFillCheck?window.__cgFillCheck():['Biaya eksekusi nyata tercatat',false,'modul tidak termuat'])].concat(window.__cgNullCheck?[window.__cgNullCheck()]:[]);
  return{C,pass:C.every(x=>x[1]),n,src,isMT,cap:C.every(x=>x[1])?1:.5,errs:(window.__E||[])}}
 const css=document.createElement('style');css.textContent='#cgB{position:fixed;left:8px;bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:99999;font:600 12px system-ui,sans-serif;padding:7px 10px;border-radius:999px;border:1px solid #2a3550;background:#0d1322;color:#e6ebf5;cursor:pointer}#cgB.ok{border-color:#1fbf75;color:#1fbf75}#cgB.no{border-color:#e0a030;color:#e0a030}#cgP{position:fixed;left:8px;bottom:calc(106px + env(safe-area-inset-bottom,0px));z-index:99999;width:min(360px,calc(100vw - 16px));max-height:60vh;overflow:auto;background:#0d1322;color:#e6ebf5;border:1px solid #2a3550;border-radius:12px;padding:12px;font:12px/1.5 system-ui,sans-serif;display:none}#cgP h4{margin:0 0 6px;font-size:13px}#cgP .r{display:flex;gap:6px;margin:3px 0}#cgP button{margin:6px 6px 0 0;padding:5px 9px;border-radius:8px;border:1px solid #2a3550;background:#16203a;color:#e6ebf5;font-size:12px}';document.head.appendChild(css);
 const B=document.createElement('button'),P=document.createElement('div');B.id='cgB';P.id='cgP';document.body.append(B,P);B.onclick=()=>{P.style.display=P.style.display==='block'?'none':'block';draw()};
-function draw(){const r=ev();if(!r){B.textContent='Gate: menunggu';return}
+function draw(){const r=ev();if(!r){B.className='no';B.textContent='⏸ Gate gagal dibaca · risiko dikunci 0,5%';return}
  B.className=r.pass?'ok':'no';B.textContent=r.pass?'✔ LAYAK LIVE (risiko ≤1%)':'⏸ PAPER ONLY · risiko ≤0,5%';
  if(P.style.display!=='block')return;P.textContent='';
  const h=document.createElement('h4');h.textContent='Credibility Gate · '+(r.pass?'semua syarat terpenuhi':'syarat belum lengkap');P.appendChild(h);
@@ -5812,7 +5814,7 @@ function draw(){const r=ev();if(!r){B.textContent='Gate: menunggu';return}
  window.__cgExtra&&window.__cgExtra(P,r);const bl=document.createElement('button');bl.textContent='Kunci parameter & mulai periode bukti';bl.onclick=()=>{if(confirm('Mengunci parameter akan memulai ulang hitungan bukti dari nol. Lanjut?')){lw('cg:lock',JSON.stringify({fp:fp(),t:Date.now()}));draw()}};P.appendChild(bl);
  const kb=document.createElement('button');kb.textContent=ls('keepkeys')==='1'?'Key: diingat di perangkat (klik untuk lupakan)':'Key: hanya sesi ini (klik untuk ingat)';kb.onclick=()=>{lw('keepkeys',ls('keepkeys')==='1'?'0':'1');alert('Berlaku untuk key yang Anda masukkan/simpan berikutnya.');draw()};P.appendChild(kb);
  const eb=document.createElement('button');eb.textContent='Log error: '+r.errs.reduce((p,x)=>p+x.c,0)+' (salin)';eb.onclick=()=>{const t=r.errs.map(x=>x.c+'x '+x.m).join('\n');try{navigator.clipboard.writeText(t||'tidak ada error')}catch(e){}};P.appendChild(eb)}
-function clamp(){const r=ev(),el=q('#risk');if(!r||!el)return;if(+el.value>r.cap){el.value=r.cap;['input','change'].forEach(t=>el.dispatchEvent(new Event(t,{bubbles:true})))}}
+function clamp(){const r=ev(),el=q('#risk');if(!el)return;const cp=r?r.cap:.5;if(+el.value>cp){el.value=cp;['input','change'].forEach(t=>el.dispatchEvent(new Event(t,{bubbles:true})))}}
 setInterval(()=>{try{if(document.hidden)return;draw();clamp()}catch(e){__elog(e)}},8000);setTimeout(()=>{try{draw();clamp()}catch(e){__elog(e)}},1500);
 }catch(e){console.error('cg',e)}})();
 
@@ -5857,6 +5859,111 @@ const prev=window.__cgExtra;window.__cgExtra=function(P,r){if(prev)prev(P,r);try
  mk('Ekspor fill (CSV)',()=>{const h='t,sym,side,plan,fill,sl,extraR,slipR',x=[h].concat(a.map(f=>[new Date(f.t).toISOString(),f.sym,f.side,f.plan,f.fill,f.sl,f.extraR,f.slipR].join(','))).join('\n'),l=document.createElement('a');l.href=URL.createObjectURL(new Blob([x],{type:'text/csv'}));l.download='fills.csv';document.body.appendChild(l);l.click();setTimeout(()=>l.remove(),500)});
 }catch(e){__elog(e)}}})();
 
+</script>
+<script>
+/* v3 CREDIBILITY++ (r45): menambal kelemahan gate v2 tanpa mengubah mesin SMC.
+   1) batas bawah bootstrap blok (bukan aproksimasi normal), dikoreksi Bonferroni per kombinasi simbol/TF
+   2) dedup trade berkorelasi (simbol sama < 4 jam dihitung satu bukti)
+   3) uji nol: mesin yang sama dijalankan pada seri acak (blok-acak return asli); edge harus mengalahkan acak
+   4) walk-forward 4 lipatan + penghitung konfigurasi yang pernah dicoba (anti cherry-pick)
+   5) gate fail-closed: bila gagal dibaca, risiko dikunci 0,5%
+   6) skor dua sumbu: Integritas proses vs Bukti edge */
+(function(){try{
+const ls=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lw=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const mean=a=>a.length?a.reduce((p,x)=>p+x,0)/a.length:0,fk=(o,c)=>o?c.find(k=>o[k]!=null):null;
+const tried=()=>{try{return JSON.parse(ls('cg:btTried')||'[]')}catch(e){return[]}};
+window.__cgG=1;
+window.__cgDedup=function(a){if(!a.length)return a;const sk=fk(a[0],['sym','symbol','pair','s']),tk=fk(a[0],['tf','itv','interval']);
+ window.__cgG=Math.max(1,new Set(a.map(e=>(sk?e[sk]:'?')+'|'+(tk?e[tk]:'?'))).size);
+ if(!sk)return a;const last={},out=[];a.slice().sort((x,y)=>x.ct-y.ct).forEach(e=>{const k=e[sk],t=last[k];if(t!=null&&e.ct-t<144e5)return;last[k]=e.ct;out.push(e)});return out};
+const lbc={};
+window.__cgLB=function(rs,m,sd,n){if(n<20)return m-1.96*sd/Math.sqrt(n);const G=window.__cgG||1,key=n+':'+m.toFixed(6)+':'+G;if(lbc[key]!=null)return lbc[key];
+ const B=2000,bl=4,ms=[];for(let b=0;b<B;b++){let s=0,q=0;while(q<n){const i=Math.floor(Math.random()*n);for(let j=0;j<bl&&q<n;j++,q++)s+=rs[(i+j)%n]}ms.push(s/n)}
+ ms.sort((x,y)=>x-y);return lbc[key]=ms[Math.max(0,Math.floor(B*.025/G))]};
+window.__cgNullCheck=function(){let z=null;try{z=JSON.parse(ls('cg:null')||'null')}catch(e){}const al=.05/Math.max(1,tried().length);
+ return['Uji nol: edge mengalahkan seri acak (p < α terkoreksi)',!!z&&z.p<al,z?'p='+z.p.toFixed(3)+' · α='+al.toFixed(3)+' · '+z.sym+' '+z.tf:'belum dijalankan (kartu Backtest)']};
+function surrogate(c,bl=20){const r=[];for(let i=1;i<c.length;i++)r.push([c[i].o-c[i-1].c,c[i].h-c[i-1].c,c[i].l-c[i-1].c,c[i].c-c[i-1].c,c[i].v||0]);
+ const step=c[1].t-c[0].t,o=[Object.assign({},c[0])];let p=c[0].c,t=c[0].t;
+ while(o.length<c.length){const s=Math.floor(Math.random()*(r.length-bl));for(let j=0;j<bl&&o.length<c.length;j++){const x=r[s+j];o.push({t:t+=step,o:p+x[0],h:p+x[1],l:p+x[2],c:p+x[3],v:x[4]});p+=x[3]}}return o}
+window.__v3sur=surrogate;let lastC=null;
+window.__v3bt=function(R,c,tf){try{lastC=c;const fpx=['#swl','#spr','#vonly'].map(s=>{const e=document.querySelector(s);return e?(e.type==='checkbox'?+e.checked:e.value):'-'}).join(','),k=(S.sym||'?')+'|'+tf+'|'+fpx,t=tried();
+ if(t.indexOf(k)<0){t.push(k);lw('cg:btTried',JSON.stringify(t.slice(-200)))}
+ const m=t.length,V=R.VL||[],q=Math.floor(V.length/4);let h='<div class="ckh">WALK-FORWARD 4 LIPATAN (live-style)</div>';
+ if(V.length<20)h+='<div class="hint">Butuh ≥ 20 trade untuk 4 lipatan.</div>';
+ else{const f=[0,1,2,3].map(i=>mean(V.slice(i*q,i===3?V.length:(i+1)*q))),p=f.filter(x=>x>0).length;h+='<div class="kv"><div>Expectancy per lipatan</div><div class="'+(p>=3?'up':p>=2?'warn':'dn')+'">'+f.map(x=>x.toFixed(2)).join(' | ')+'R · '+p+'/4 positif</div></div>'}
+ h+='<div class="hint">Kombinasi simbol/TF/parameter yang sudah Anda backtest: <b>'+m+'</b>. Ambang signifikan dikoreksi menjadi α = '+(.05/m).toFixed(3)+' (Bonferroni). Makin banyak dicoba, makin ketat.</div><div class="ctl"><button id="btNull">Uji nol (39 seri acak, ±2 menit)</button></div><div id="btNullO" class="hint">Uji ini menjawab: apakah hasil ini lebih baik daripada yang bisa dihasilkan mesin yang sama pada data tanpa struktur?</div>';return h}catch(e){__elog(e);return''}};
+document.addEventListener('click',async ev=>{const b=ev.target.closest&&ev.target.closest('#btNull');if(!b)return;const o=document.getElementById('btNullO');
+ if(!lastC||lastC.length<400){o.textContent='Jalankan Backtest dulu (minimal 400 candle).';return}b.disabled=true;
+ try{const n=clamp(+$('#swl').value||5,2,15),tf=$('#tf').value,c=lastC.slice(-1200),K=39,met=R=>{const v=R&&R.VL?R.VL:[];return v.length?mean(v):null};
+  o.textContent='Mengukur hasil asli…';await sleep(20);const ob=met(await runBT(c,n,tf,S.sym));
+  if(ob==null){o.textContent='Tidak ada trade live-style pada 1200 candle terakhir: uji nol tidak bermakna.';return}
+  const nul=[];for(let i=0;i<K;i++){o.textContent='Seri acak '+(i+1)+'/'+K+'…';await sleep(0);const r=met(await runBT(surrogate(c),n,tf,S.sym));if(r!=null)nul.push(r)}
+  if(nul.length<20){o.textContent='Seri acak hampir tak menghasilkan trade ('+nul.length+'/'+K+'): filter sangat ketat, uji nol tidak bermakna.';return}
+  const pe=(1+nul.filter(x=>x>=ob).length)/(nul.length+1),mu=mean(nul),sdn=Math.sqrt(nul.reduce((q,x)=>q+(x-mu)**2,0)/(nul.length-1))||1e-9,pp=1-window.__v4ncdf((ob-mu)/sdn),p=pe<=.05?Math.max(pp,1e-6):Math.max(pe,pp),m=Math.max(1,tried().length),al=.05/m,res=0;
+  lw('cg:null',JSON.stringify({t:Date.now(),p:p,ob:ob,nm:mean(nul),k:nul.length,m:m,sym:S.sym,tf:tf}));
+  o.innerHTML='<div class="vd '+(p<al?'up':'warn')+'">'+(p<al?'LOLOS UJI NOL':res>al?'RESOLUSI TIDAK CUKUP':'BELUM LOLOS UJI NOL')+'<small>Hasil asli '+ob.toFixed(2)+'R · rata-rata seri acak '+mean(nul).toFixed(2)+'R · p = '+p.toFixed(3)+' vs α terkoreksi '+al.toFixed(3)+' ('+m+' konfigurasi dicoba, '+nul.length+' seri acak)'+(res>al?'. Dengan banyaknya konfigurasi, p minimum yang mungkin ('+res.toFixed(3)+') melebihi α: jumlah seri perlu ditambah.':'')+'</small></div>'}
+ catch(e){__elog(e);o.textContent='Uji nol gagal: '+e.message}finally{b.disabled=false}});
+const prev=window.__cgExtra;window.__cgExtra=function(P,r){if(prev)prev(P,r);try{
+ let nl=null;try{nl=JSON.parse(ls('cg:null')||'null')}catch(e){}const m=tried().length,errs=r.errs.reduce((p,x)=>p+x.c,0),al=.05/Math.max(1,m),add=(t,c,b)=>{const d=document.createElement('div');d.textContent=t;d.style.cssText='margin:6px 0 0;'+(c?'color:'+c+';':'')+(b?'font-weight:700':'');P.appendChild(d)};
+ const I=[['Parameter terkunci',r.C[0][1]],['Harga MT5 ≥ 80%',r.C[4][1]],['Biaya eksekusi nyata terukur',r.C[6][1]],['Risk governor aktif',r.C[5][1]],['Konfigurasi backtest ≤ 3',m<=3],['Uji nol sudah dijalankan',!!nl],['Tanpa error runtime',errs===0]],
+  si=Math.round(I.filter(x=>x[1]).length/I.length*100),
+  E=[['Sampel',Math.min(20,Math.round(r.n/100*20))],['Expectancy + batas bawah bootstrap',r.C[2][1]?30:0],['Profit factor',r.C[3][1]?10:0],['Uji nol',nl&&nl.p<al?25:(nl&&nl.p<.05?10:0)],['Eksekusi nyata',r.C[6][1]?15:0]],
+  se=E.reduce((p,x)=>p+x[1],0),tot=Math.round(.3*si+.7*se);
+ add('SKOR KREDIBILITAS v3: '+tot+'/100 · Integritas proses '+si+' · Bukti edge '+se,tot>=80?'#1fbf75':tot>=50?'#e0a030':'#e0556b',1);
+ add('Integritas: '+I.map(x=>(x[1]?'✔':'✖')+' '+x[0]).join(' · '),'#8a94ab');
+ add('Bukti: '+E.map(x=>x[0]+' '+x[1]).join(' · ')+' (batas bawah memakai bootstrap blok, Bonferroni ×'+(window.__cgG||1)+', trade simbol sama <4 jam dihitung satu)','#8a94ab');
+ add('Integritas bisa 100 lewat disiplin proses. Bukti edge hanya naik lewat trade nyata dan uji nol: keyakinan teori tidak dihitung.','#8a94ab')}catch(e){__elog(e)}};
+}catch(e){console.error('v3',e)}})();
+</script>
+<script>
+/* v4 (r46) AUTO-BACKTEST + PEDOMAN TERVERIFIKASI
+   Backtest berjalan otomatis (data MT5 dalam bila ada) untuk simbol/TF aktif; bila hasilnya menjanjikan,
+   uji nol 39 seri acak berjalan otomatis. Hasilnya menjadi kartu Pedoman: boleh eksekusi / paper / jangan.
+   "Keyakinan statistik" = peluang posterior expectancy > 0 (prior netral), bukan kepastian. */
+(function(){try{
+const ls=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lw=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const mean=a=>a.length?a.reduce((p,x)=>p+x,0)/a.length:0,sdv=a=>{if(a.length<2)return 0;const m=mean(a);return Math.sqrt(a.reduce((p,x)=>p+(x-m)**2,0)/(a.length-1))};
+const ncdf=z=>{const t=1/(1+.2316419*Math.abs(z)),d=.3989423*Math.exp(-z*z/2),p=d*t*(.3193815+t*(-.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-p:p};
+window.__v4ncdf=ncdf;const L=window.__v4last=window.__v4last||{},NK={},RUN={};let busy=false;
+const TICK=['1s','5s','15s','30s'];
+window.__v4gate=function(sym,tf,n){if(TICK.indexOf(tf)>=0)return false;const k=sym+'|'+tf+'|'+n+'|'+(+$('#spr').value||0),t=RUN[k];if(t&&Date.now()-t<6e5)return false;RUN[k]=Date.now();return true};
+const tried=()=>{try{return JSON.parse(ls('cg:btTried')||'[]')}catch(e){return[]}};
+window.__v4auto=async function(key,d,n,tf,sym){try{const b=S.btc[key],V=(b&&b.R&&b.R.VL)||[];try{window.__v3bt(b.R,d,tf)}catch(e){}
+ if(NK[key])return;if(V.length<30||mean(V)<=0){NK[key]={st:'skip'};return}
+ if(busy){NK[key]={st:'wait'};return}busy=true;NK[key]={st:'run',msg:'0/39'};
+ const c=d.slice(-1200),met=R=>{const v=R&&R.VL?R.VL:[];return v.length?mean(v):null},ob=met(await runBT(c,n,tf,sym));
+ if(ob==null){NK[key]={st:'skip'};return}const nul=[];
+ for(let i=0;i<39;i++){NK[key].msg=(i+1)+'/39';await sleep(0);const r=met(await runBT(window.__v3sur(c),n,tf,sym));if(r!=null)nul.push(r)}
+ if(nul.length<20){NK[key]={st:'skip',why:'seri acak hampir tanpa trade'};return}
+ const pe=(1+nul.filter(x=>x>=ob).length)/(nul.length+1),mu=mean(nul),sd=sdv(nul)||1e-9,pp=1-ncdf((ob-mu)/sd),m=Math.max(1,tried().length),al=.05/m,p=pe<=.05?Math.max(pp,1e-6):Math.max(pe,pp);
+ NK[key]={st:'done',p,al,ob,mu,m,ok:p<al};lw('cg:null',JSON.stringify({t:Date.now(),p,ob,nm:mu,k:nul.length,m,sym,tf}))}
+ catch(e){__elog(e);NK[key]={st:'skip',why:'galat'}}finally{busy=false}};
+function boot(a,B=1000,bl=4){const n=a.length,ms=[];for(let b=0;b<B;b++){let s=0,q=0;while(q<n){const i=Math.floor(Math.random()*n);for(let j=0;j<bl&&q<n;j++,q++)s+=a[(i+j)%n]}ms.push(s/n)}ms.sort((x,y)=>x-y);return ms[Math.floor(B*.025)]}
+const bc={};
+function guide(){const el=document.getElementById('pgOut');if(!el||typeof S==='undefined')return;
+ const tf=$('#tf').value,sym=S.sym;if(S.demo){el.innerHTML='<div class="vd dn">DATA DEMO<small>Bukan pasar nyata: tidak ada pedoman.</small></div>';return}
+ if(TICK.indexOf(tf)>=0){el.innerHTML='<div class="vd warn">TF DETIK TIDAK DIUJI<small>Di skala ini mayoritas gerak adalah noise dan biaya. Pedoman hanya tersedia untuk 1m ke atas, dengan arah dikunci TF lebih tinggi (lihat Swing Desk).</small></div>';return}
+ let key=S.btKey,b=S.btc[key],old=false;if(!b&&L[sym+'|'+tf]&&S.btc[L[sym+'|'+tf].key]){key=L[sym+'|'+tf].key;b=S.btc[key];old=true}
+ if(!b){el.innerHTML='<div class="hint">'+(S.btBusy?'Backtest otomatis berjalan…':'Menunggu ≥220 candle untuk backtest otomatis.')+'</div>';return}
+ const V=b.R.VL||[],n=V.length,x=NK[key]||{};
+ if(n<30){el.innerHTML='<div class="vd warn">BELUM CUKUP DATA<small>'+n+' trade live-style dari '+(b.len||S.candles.length)+' candle. Butuh ≥ 30 (indikatif) dan ≥ 100 (terbukti). Tidak ada pedoman eksekusi; paper trade saja.</small></div>';return}
+ const m=mean(V),sd=sdv(V),w=V.filter(r=>r>0),W=w.reduce((p,r)=>p+r,0),Lo=-V.filter(r=>r<0).reduce((p,r)=>p+r,0),pf=Lo?W/Lo:9.99,
+  ck=n+':'+m.toFixed(5),lo=bc[ck]!=null?bc[ck]:(bc[ck]=boot(V)),q=Math.floor(n/4),f=[0,1,2,3].map(i=>mean(V.slice(i*q,i===3?n:(i+1)*q))),fp=f.filter(r=>r>0).length,
+  tau=.25,v=sd*sd/n,pv=1/(1/(tau*tau)+1/v),pm=pv*m/v,conf=ncdf(pm/Math.sqrt(pv)),nd=x.st==='done',nOK=nd&&x.ok;
+ let dd=0,c=0,pk=0;V.forEach(r=>{c+=r;pk=Math.max(pk,c);dd=Math.max(dd,pk-c)});
+ const chk=[['Sampel ≥ 100 trade',n>=100,n+''],['Expectancy bersih > 0,10R',m>.1,m.toFixed(2)+'R'],['Batas bawah bootstrap 95% > 0,05R',lo>.05,lo.toFixed(2)+'R'],['Profit factor ≥ 1,3',pf>=1.3,pf.toFixed(2)],['Walk-forward ≥ 3/4 lipatan positif',fp>=3,f.map(r=>r.toFixed(2)).join(' | ')],
+  ['Mengalahkan seri acak (uji nol, α terkoreksi)',nOK,x.st==='done'?'p='+x.p.toFixed(3)+' · α='+x.al.toFixed(3)+' · acak '+x.mu.toFixed(2)+'R':x.st==='run'?'berjalan '+x.msg:x.st==='wait'?'antre':x.st==='skip'?'dilewati (tidak menjanjikan)':'menunggu']];
+ const A=chk.every(r=>r[1]),B=n>=30&&m>0&&pf>=1.15&&fp>=2,tier=A?['up','PEDOMAN TERVERIFIKASI']:B?['warn','PEDOMAN BERSYARAT · belum lolos semua uji']:['dn','TIDAK DIREKOMENDASIKAN · tidak ada edge terbukti'];
+ const sg=S.sig,act=sg&&sg.entry!=null&&sg.status!=='NO TRADE',F=z=>{try{return fmt(z)}catch(e){return(+z).toFixed(4)}};
+ let rule;if(A)rule=act?'Boleh dieksekusi mengikuti rencana sinyal di bawah: '+(sg.dir>0?'BUY':'SELL')+' limit '+F(sg.entry)+', SL '+F(sg.sl)+', TP1 '+F(sg.tp1)+(sg.tp2!=null?', TP2 '+F(sg.tp2):'')+'. Risiko maks 1% per trade, SL wajib, geser ke break-even setelah TP1.':'Simbol/TF ini terverifikasi, tetapi belum ada setup aktif. Tunggu sinyal lengkap; tidak ada sinyal adalah keputusan yang valid.';
+ else if(B)rule='Hanya paper trade atau risiko ≤ 0,5%. Syarat yang belum terpenuhi ditandai ✖; jangan menaikkan risiko sampai semuanya hijau.';
+ else rule='Jangan eksekusi di simbol/TF ini. Hasil backtest tidak menunjukkan keunggulan setelah biaya.';
+ el.innerHTML='<div class="vd '+tier[0]+'">'+tier[1]+'<small>'+n+' trade live-style · expectancy '+m.toFixed(2)+'R · win '+Math.round(w.length/n*100)+'% · PF '+pf.toFixed(2)+' · DD '+dd.toFixed(1)+'R · keyakinan statistik (peluang expectancy &gt; 0): <b>'+(conf>.99?'≥99':Math.round(conf*100))+'%</b>'+(old?' · hasil terakhir untuk simbol/TF ini':'')+'</small></div>'
+  +chk.map(r=>'<div class="kv"><div>'+(r[1]?'✔ ':'✖ ')+r[0]+'</div><div class="'+(r[1]?'up':'warn')+'">'+r[2]+'</div></div>').join('')
+  +'<div class="hint"><b>Pedoman:</b> '+rule+'</div>'
+  +'<div class="hint">Hasil ini berlaku untuk data historis yang diuji (replay tanpa look-ahead, biaya dikurangkan, SL dicek lebih dulu). Pasar berubah: ini bukti, bukan jaminan. Keyakinan statistik memakai prior netral; keyakinan teori tidak dihitung. Forward test tetap penentu akhir (Credibility Gate).</div>'}
+setInterval(()=>{try{if(!document.hidden)guide()}catch(e){__elog(e)}},2500);setTimeout(()=>{try{guide()}catch(e){__elog(e)}},1200);
+}catch(e){console.error('v4',e)}})();
 </script>
 <script>if(typeof esc==='undefined'){document.body.insertAdjacentHTML('afterbegin','<div style="position:fixed;z-index:999999;inset:0 0 auto 0;padding:12px;background:#b00020;color:#fff;font:600 14px system-ui">Build tidak lengkap: skrip utama tidak termuat. Deploy file index.html hasil build (node build.mjs), bukan file di src/.</div>')}</script>
 </body>
