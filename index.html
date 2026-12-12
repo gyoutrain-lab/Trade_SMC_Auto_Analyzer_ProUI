@@ -387,7 +387,7 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 </head>
 <body>
 <header>
-  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r50 · Autoconnect MT5 · Default Analyzer · Capital Plan + Akun MT5 (bridge 1.1, otomatis) · Auto-backtest + Pedoman · Credibility v3 · Core-6 decision · Evidence scorecard · shadow forward-test · Tail-spike repair · 7-step strip · Trade ticket · Walk-forward</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
+  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r51 · Screener fix · Autoconnect MT5 · Default Analyzer · Capital Plan + Akun MT5 (bridge 1.1, otomatis) · Auto-backtest + Pedoman · Credibility v3 · Core-6 decision · Evidence scorecard · shadow forward-test · Tail-spike repair · 7-step strip · Trade ticket · Walk-forward</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
   <input id="key" type="password" placeholder="Optional: Twelve Data key (backup only; every symbol runs keyless)" title="Stored only in this browser"><button id="testKey">Test key</button><input id="tik" type="password" autocomplete="off" placeholder="Optional: Tiingo key (cadangan screener jika Twelve Data habis)" title="Tersimpan hanya di browser ini. Daftar gratis: tiingo.com, lalu Account, API, Token (tiingo.com/account/api/token)"><button id="testTik" title="Uji key Tiingo dan cakupan data: FX, emas, crypto, saham (memakai sekitar 4 request dari jatah 50 per jam)">Test Tiingo</button><button id="netChk">Network check</button><select id="dsrc" class="adv" title="Where candles come from"><option value="auto">Source: Smart (MT5 Bridge if set, Twelve Data for FX/stocks if key, Tiingo when Twelve Data runs out, Binance for gold/crypto)</option><option value="td">Source: Twelve Data first (uses credits)</option><option value="ti">Source: Tiingo first (gratis, 50 request/jam)</option><option value="mt5">Source: MT5 Bridge only (EA lokal, tanpa fallback)</option><option value="free">Source: free feeds only</option></select><input id="kfp" class="adv" type="text" placeholder="Optional: feed Worker URL (Kraken/Yahoo relay)" title="Your own Cloudflare Worker, see feed-proxy.js" style="width:210px"><input id="tdp" type="text" placeholder="Optional: proxy URL (if Twelve Data is blocked)" title="Your own Cloudflare Worker URL; leave empty normally" style="width:190px"><input id="tip" type="text" placeholder="Optional: proxy URL (if Tiingo is blocked)" title="Hanya jika browser memblokir api.tiingo.com (CORS/ISP). Worker Anda harus meneruskan path dan query ke https://api.tiingo.com. Kosongkan normalnya." style="width:190px">
   <input id="sym" type="text" value="XAU/USD" list="symlist" title="Twelve Data symbol">
   <datalist id="symlist"><option>XAU/USD<option>XAG/USD<option>EUR/USD<option>GBP/USD<option>USD/JPY<option>AUD/USD<option>SPY<option>QQQ<option>GLD<option>AAPL<option>NVDA<option>BTC/USD<option>ETH/USD<option>GBP/JPY<option>EUR/JPY<option>USD/CAD<option>IWM<option>MSFT<option>TSLA</datalist>
@@ -558,6 +558,7 @@ const PRE={'Small equity · Low-risk forex (calm pairs, tight spreads)':'EUR/USD
 'Tier 1 · Forex majors + crosses':'EUR/USD,GBP/USD,USD/JPY,GBP/JPY,AUD/USD,USD/CAD,EUR/JPY,USD/CHF',
 'Tier 1 · Index ETFs':'SPY,QQQ,IWM,DIA,XLK,XLF',
 'Tier 2 · US mega-cap (NY session only)':'NVDA,TSLA,AAPL,MSFT,AMZN,META,AMD,GOOGL',
+'Crypto · Majors (24/7)':'BTC/USD,ETH/USD,SOL/USD,XRP/USD,BNB/USD,DOGE/USD,ADA/USD,LINK/USD',
 'Weekend · Crypto (24/7)':'BTC/USD,ETH/USD,SOL/USD,XRP/USD',
 'Energy & macro proxies (ETF)':'USO,TLT,UUP,GDX'};
 const decs=p=>p>=1000?2:p>=100?3:p>=1?4:6;
@@ -589,7 +590,7 @@ const SECRET=new Set(['tdkey','tikey','mtk']),store=(k,v)=>{try{const sec=SECRET
 
 /* ===== KEYLESS LIVE FEED (Binance Futures XAUUSDT/XAGUSDT, Bybit fallback; no API key, 24/7) ===== */
 const KEY=()=>$('#key').value.trim()||'FREE',TDK=()=>{const k=$('#key').value.trim();return k&&k!=='FREE'?k:''};
-const BN={map:{'XAU/USD':'XAUUSDT','XAG/USD':'XAGUSDT','XPT/USD':'XPTUSDT','BTC/USD':'BTCUSDT','ETH/USD':'ETHUSDT'},iv:{'1m':'1','5m':'5','15m':'15','1h':'60','4h':'240','1d':'D'},ok:s=>BN.set.has((s||'').toUpperCase()),m:s=>BN.map[s]||s.replace('/USD','USDT')};BN.set=new Set(Object.keys(BN.map));
+const BN={map:{'XAU/USD':'XAUUSDT','XAG/USD':'XAGUSDT','XPT/USD':'XPTUSDT','BTC/USD':'BTCUSDT','ETH/USD':'ETHUSDT'},iv:{'1m':'1','5m':'5','15m':'15','1h':'60','4h':'240','1d':'D'},ok:s=>BN.set.has((s||'').toUpperCase()),m:s=>BN.map[s]||s.replace('/USD','USDT')};BN.set=new Set(Object.keys(BN.map));['SOL','XRP','BNB','DOGE','ADA','LTC','AVAX','LINK','DOT','TRX'].forEach(b=>{BN.map[b+'/USD']=b+'USDT';BN.set.add(b+'/USD')});
 BN.dead={};BN.good={};BN.down=()=>{const d=BN.dead.binance;return !!d&&Date.now()-d<18e4};
 const _T=(u,ms=6000)=>{const c=new AbortController();setTimeout(()=>c.abort(),ms);return fetch(u,{signal:c.signal})},WH=new Set(['fapi.binance.com','data-api.binance.vision','api.bybit.com','www.okx.com','api.gateio.ws','api.bitget.com','api.kraken.com','query1.finance.yahoo.com','query2.finance.yahoo.com','api.tiingo.com']),WP={},
 _J=async u=>{let h='';try{h=new URL(u).hostname}catch(e){__elog(e)}
@@ -2273,7 +2274,7 @@ const gdPick=r=>gdEval(r).pick;
 function gdCluster(sym,d){
   const u=String(sym).toUpperCase();
   if(/^(XAU|XAG|XPT|XPD)\//.test(u)||/^(GLD|SLV|GDX)$/.test(u))return'METAL'+d;
-  if(/^(BTC|ETH|SOL|XRP)\//.test(u))return'CRYPTO'+d;
+  if(/^(BTC|ETH|SOL|XRP|BNB|DOGE|ADA|LTC|AVAX|LINK|DOT|TRX)\//.test(u))return'CRYPTO'+d;
   if(/^(SPY|QQQ|IWM|DIA|XL[A-Z]|NVDA|TSLA|AAPL|MSFT|AMZN|META|AMD|GOOGL)$/.test(u))return'EQ'+d;
   const m=u.match(/^([A-Z]{3})\/([A-Z]{3})$/);if(m){if(m[2]==='USD')return'USD'+(-d);if(m[1]==='USD')return'USD'+d}
   return u+d;
@@ -2294,13 +2295,13 @@ function gpRender(){
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-gp]');if(!b)return;$('#sym').value=b.dataset.gp;$('#tf').value=$('#scStyle').value;S.mode='live';S.lastKey=null;S.offset=0;setTab('chart');load()});
 {const a=$('#scAll');if(a){a.checked=store('scAll')==='1';a.addEventListener('change',()=>{store('scAll',a.checked?'1':'0');try{renderScan()}catch(e){__elog(e)}})}}
 {const b=$('#bkCal');if(b)b.addEventListener('click',()=>{try{const sym=S.sym||'',c=S.candles,src=($('#src')&&$('#src').textContent)||'';if(!sym||!c||!c.length)return;if(/MT5/i.test(src)){alert('Sumber saat ini sudah MT5 broker, kalibrasi tidak diperlukan.');return}const inp=String($('#bkPx').value||'').trim(),v=parseFloat(inp.replace(',','.'));if(!inp){store(bkoKey(sym),'')}else{if(!(v>0))return;const old=bkoGet(sym),raw=c[c.length-1].c-(old?old.o:0),o=v-raw;if(Math.abs(o)>0.01*v){alert('Selisih '+(o/v*100).toFixed(2)+'% terlalu besar. Periksa harga MT5 yang diketik.');return}store(bkoKey(sym),JSON.stringify({o,t:Date.now()}))}cache.clear();try{for(let k=localStorage.length-1;k>=0;k--){const q=localStorage.key(k);if(q&&q.indexOf('tdc:')===0)localStorage.removeItem(q)}}catch(e){__elog(e)}$('#go').click()}catch(e){console.error(e)}})}
-{[['scExec','1'],['gdCompact','0'],['mt5Req','0']].forEach(([id,df])=>{const e=$('#'+id);if(!e)return;const v=store('o_'+id);e.checked=v==null?df==='1':v==='1';e.addEventListener('change',()=>{store('o_'+id,e.checked?'1':'0');try{renderGuide()}catch(x){__elog(x)}})})}
+{if(store('o_scx2')!=='1'){store('o_scx2','1');store('o_scExec','0')}[['scExec','0'],['gdCompact','0'],['mt5Req','0']].forEach(([id,df])=>{const e=$('#'+id);if(!e)return;const v=store('o_'+id);e.checked=v==null?df==='1':v==='1';e.addEventListener('change',()=>{store('o_'+id,e.checked?'1':'0');try{renderGuide()}catch(x){__elog(x)}})})}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-tk]');if(!b)return;const t=b.dataset.tk,ok=()=>toast('Tiket tersalin. Cek ulang angka di MT5 sebelum kirim.'),fb=()=>{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');ok()}catch(x){toast('Gagal menyalin')}a.remove()};navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(t).then(ok,fb):fb()});
 function renderScan(){
   try{fwScan()}catch(e){__elog(e)}
   const rank=r=>r.err?-1:rankParts(r.sg).total;
   const rows=[...S.scan].sort((a,b)=>rank(b)-rank(a)),allv=$('#scAll')&&$('#scAll').checked,pk=new Map();rows.forEach(r=>{const g=gdPick(r);if(g)pk.set(r,g)});gpAnnotate([...pk].map(([r,g])=>({r,g})));
-  const vis=allv?rows:rows.filter(r=>pk.has(r)).sort((a,b)=>gpSort({g:pk.get(a)},{g:pk.get(b)}));
+  const vis=allv?rows:rows.filter(r=>pk.has(r)).sort((a,b)=>gpSort({g:pk.get(a)},{g:pk.get(b)})).concat(rows.filter(r=>r.err));
   let h='<thead><tr><th>Symbol</th><th>Trend/HTF</th><th>ATR/HTF</th><th>ATR check</th><th>Signal</th><th>AMD</th><th>Score</th><th>Gates</th><th>Entry</th><th>SL</th><th>TP1</th><th>Risk · pips, $</th><th>Reward · pips, $</th><th>R:R</th><th>Dist</th><th>Rank</th><th>Micro · 0.01 lot</th><th>BB · SMC · CRT (TF scan)</th><th>Angka plan · 0.01 lot</th><th>Konfluensi TF (scalp · swing)</th><th>Pro Scalping (TF scan)</th><th>Pro Swing (TF scan)</th></tr></thead><tbody>';
   const tn=t=>t>0?'<span class="up">▲</span>':t<0?'<span class="dn">▼</span>':'–';
   vis.forEach(r=>{
@@ -2313,11 +2314,13 @@ function renderScan(){
   $('#tbl').innerHTML=h+'</tbody>';try{renderScReco(vis)}catch(e){__elog(e)}try{gpRender()}catch(e){__elog(e)}
   document.querySelectorAll('#tbl tbody tr').forEach(tr=>tr.onclick=()=>{$('#sym').value=tr.dataset.s;$('#tf').value=$('#scStyle').value;S.mode='live';S.lastKey=null;S.offset=0;load()});
 }
-const EXEC_OK=s=>/^[A-Z]{3}\/[A-Z]{3}$/.test(s)&&!/^(BTC|ETH|SOL|XRP)\//.test(s);
+const EXEC_OK=s=>{s=String(s).toUpperCase();if(/^(XAU|XAG|XPT|XPD)\/USD$/.test(s))return true;const m=s.match(/^([A-Z]{3})\/([A-Z]{3})$/),C=/^(AUD|CAD|CHF|EUR|GBP|JPY|NZD|USD)$/;if(m&&C.test(m[1])&&C.test(m[2]))return true;
+ try{const L=MT.list;if(L&&MT.use(s,'1h')){const n=MT.N(s);return L.some(e=>{const x=MT.N(e.s);return x===n||(x.startsWith(n)&&x.length<=n.length+3)})}}catch(e){__elog(e)}return false};
 async function scan0(){
   if(!KEY()){$('#prog').textContent='enter API key';return}
-  const st=$('#scStyle').value,n=clamp(+$('#swl').value||5,2,15),list=[...new Set($('#wl').value.split(/[\s,]+/).filter(Boolean).map(s=>s.toUpperCase()).filter(s=>!($('#scExec')&&$('#scExec').checked)||EXEC_OK(s)))],useH=$('#scHtf').checked,D=(S.D=S.D||{});
+  const st=$('#scStyle').value,n=clamp(+$('#swl').value||5,2,15),wl0=[...new Set($('#wl').value.split(/[\s,]+/).filter(Boolean).map(s=>s.toUpperCase()))],list=($('#scExec')&&$('#scExec').checked)?wl0.filter(EXEC_OK):wl0,skp=wl0.filter(s=>list.indexOf(s)<0),useH=$('#scHtf').checked,D=(S.D=S.D||{});
   S.scan=[];S.stop=false;
+  if(!list.length){$('#prog').textContent=wl0.length?'0 simbol: semua dilewati filter "Fokus eksekusi MT5" ('+skp.join(', ')+'). Matikan filter itu untuk kripto/saham/ETF.':'Watchlist kosong';try{renderScan()}catch(e){__elog(e)}return}
   const t0=Date.now(),total=list.length;let done=0;
   const build=(sym,h)=>{const d=D[sym],A=analyze(d,n);const pv=S.cur;S.cur=sym;try{return{sym,A,h,sg:buildSignal(d,A,h,d.px),am:amd(d,A,vprofile(d,LB[st]))}}finally{S.cur=pv}};
   $('#prog').textContent=`Scanning ${total} symbols in parallel…`;
@@ -2333,7 +2336,7 @@ async function scan0(){
   });
   clearTimeout(scan0._t);scan0._t=0;S.cur=S.sym||null;
   const top=S.scan.filter(r=>!r.err&&r.sg.entry!=null);
-  $('#prog').textContent=S.stop?'stopped':`done in ${Math.round((Date.now()-t0)/1000)}s · ${top.length} setup(s)`+(useH?'':' (no HTF check)');
+  $('#prog').textContent=S.stop?'stopped':`done in ${Math.round((Date.now()-t0)/1000)}s · ${top.length} setup(s)`+(useH?'':' (no HTF check)')+(S.scan.some(r=>r.err)?' · '+S.scan.filter(r=>r.err).length+' gagal dimuat (lihat baris merah)':'')+(skp.length?' · dilewati filter MT5: '+skp.join(', '):'');
   S.scan.forEach(r=>{if(!r.err)r._gp=gdPick(r)});
   if(top.length){const b=top.sort((a,b)=>b.sg.score-a.sg.score)[0];log(`Screener ${STYLE[st]}: best ${b.sym} ${b.sg.status} @ ${fmt(b.sg.entry,b.sym)}`)}
   {const pk=S.scan.filter(r=>r._gp).map(r=>({r,g:r._gp})).sort(gpSort);pk.slice(0,5).forEach(x=>gpAlarm(x.r))}
