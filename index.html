@@ -3,7 +3,7 @@
 <head>
 <script>window.__E=[];window.__elog=function(e){try{var m=String(e&&e.message||e).slice(0,160),f=null;for(var i=0;i<__E.length;i++)if(__E[i].m===m)f=__E[i];if(f){f.c++}else if(__E.length<200)__E.push({t:Date.now(),m:m,c:1})}catch(_){__elog(_)}};addEventListener('error',function(v){__elog(v.error||v.message)});addEventListener('unhandledrejection',function(v){__elog(v.reason)});</script>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https:; font-src https: data:; img-src 'self' data: https: blob:; connect-src *; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https:; font-src https: data:; img-src 'self' data: https: blob:; connect-src * data: blob:; manifest-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#070a11">
 <link rel="manifest" href="manifest.json">
@@ -2622,7 +2622,8 @@ function snapChart(wpx,hpx){
   W=o.W;Hh=o.Hh;dpr=o.dpr;cv.width=o.cw;cv.height=o.ch;cv.style.width=o.sw;cv.style.height=o.sh;S.mouse=o.m;draw();return url;
 }
 function fname(){return 'SMC_'+(S.sym||'chart').replace(/[^A-Z0-9]/gi,'')+'_'+$('#tf').value+'_'+new Date().toISOString().slice(0,16).replace(/[-:T]/g,'')+'.png'}
-async function pngBlob(){const u=snapChart();if(!u)return null;return await (await fetch(u)).blob()}
+function dataUrlToBlob(u){const p=u.split(','),m=/:(.*?);/.exec(p[0]),bs=atob(p[1]),n=bs.length,a=new Uint8Array(n);for(let i=0;i<n;i++)a[i]=bs.charCodeAt(i);return new Blob([a],{type:m?m[1]:'image/png'})}
+async function pngBlob(){const u=snapChart();if(!u)return null;try{return dataUrlToBlob(u)}catch(e){__elog(e);return null}}
 $('#pngBtn').addEventListener('click',async()=>{
   const b=await pngBlob();if(!b){alert('Cannot export the chart in this browser.');return}
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fname();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);log('Chart saved as PNG')
@@ -5731,7 +5732,7 @@ window.HLs=function(r,p,lab,kind,html){return HL(r.sym===String(S.sym||'').toUpp
  let act=null,raf=0,reg=[],rgT=0;const parse=el=>{const a=el.getAttribute('data-hl').split('|');return{p:+a[0],lab:a[1],k:a[2]}},find=t=>t&&t.closest?t.closest('[data-hl]'):null,same=(a,b)=>Math.abs(a-b)<=Math.abs(b)*1e-9+1e-12;
  const KC={e:'#4da3ff',s:'#ef5350',t:'#26a69a',l:'#f5c542'};
  function mark(){pan.querySelectorAll('[data-hl]').forEach(el=>el.classList.toggle('on',!!(act&&cfg.hl&&same(parse(el).p,act.p))))}
- function registry(){if(Date.now()-rgT<500)return reg;rgT=Date.now();const seen={};reg=[];pan.querySelectorAll('[data-hl]').forEach(el=>{const o=parse(el),key=o.p+o.lab;if(isFinite(o.p)&&!seen[key]){seen[key]=1;const cd=el.closest('#guideDyn,#microTrig,#patBB,#patGold,#alertBoard'),ln=cd?cd.innerText.split('\n').map(x=>x.trim()).filter(Boolean):[];o.card=ln[0]||'';o.v=ln[1]||'';reg.push(o)}});return reg}
+ function registry(){if(Date.now()-rgT<1500)return reg;rgT=Date.now();const seen={},cc=new Map();reg=[];pan.querySelectorAll('[data-hl]').forEach(el=>{const o=parse(el),key=o.p+o.lab;if(isFinite(o.p)&&!seen[key]){seen[key]=1;const cd=el.closest('#guideDyn,#microTrig,#patBB,#patGold,#alertBoard'),ln=cd?(cc.get(cd)||(cc.set(cd,cd.innerText.split('\n').map(x=>x.trim()).filter(Boolean)),cc.get(cd))):[];o.card=ln[0]||'';o.v=ln[1]||'';reg.push(o)}});return reg}
  function start(){if(!raf)raf=requestAnimationFrame(loop)}
  pan.addEventListener('pointerover',e=>{if(!cfg.hl)return;const el=find(e.target);if(el){act=Object.assign(parse(el),{ts:Date.now(),touch:e.pointerType==='touch',src:'p'});mark();start()}});
  pan.addEventListener('pointerout',e=>{if(e.pointerType==='touch')return;if(act&&act.src==='p'&&!find(e.relatedTarget)){act=null;mark();paint()}});
@@ -5812,7 +5813,7 @@ function draw(){const r=ev();if(!r){B.textContent='Gate: menunggu';return}
  const kb=document.createElement('button');kb.textContent=ls('keepkeys')==='1'?'Key: diingat di perangkat (klik untuk lupakan)':'Key: hanya sesi ini (klik untuk ingat)';kb.onclick=()=>{lw('keepkeys',ls('keepkeys')==='1'?'0':'1');alert('Berlaku untuk key yang Anda masukkan/simpan berikutnya.');draw()};P.appendChild(kb);
  const eb=document.createElement('button');eb.textContent='Log error: '+r.errs.reduce((p,x)=>p+x.c,0)+' (salin)';eb.onclick=()=>{const t=r.errs.map(x=>x.c+'x '+x.m).join('\n');try{navigator.clipboard.writeText(t||'tidak ada error')}catch(e){}};P.appendChild(eb)}
 function clamp(){const r=ev(),el=q('#risk');if(!r||!el)return;if(+el.value>r.cap){el.value=r.cap;['input','change'].forEach(t=>el.dispatchEvent(new Event(t,{bubbles:true})))}}
-setInterval(()=>{try{draw();clamp()}catch(e){__elog(e)}},4000);setTimeout(()=>{try{draw();clamp()}catch(e){__elog(e)}},1500);
+setInterval(()=>{try{if(document.hidden)return;draw();clamp()}catch(e){__elog(e)}},8000);setTimeout(()=>{try{draw();clamp()}catch(e){__elog(e)}},1500);
 }catch(e){console.error('cg',e)}})();
 
 </script>
