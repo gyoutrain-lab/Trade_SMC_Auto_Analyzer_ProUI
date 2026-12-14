@@ -387,7 +387,7 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 </head>
 <body>
 <header>
-  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r50 · Sinkron simbol Market Watch · Capital Plan + Akun MT5 (bridge 1.1, otomatis) · Auto-backtest + Pedoman · Credibility v3 · Core-6 decision · Evidence scorecard · shadow forward-test · Tail-spike repair · 7-step strip · Trade ticket · Walk-forward</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
+  <h1>SMC <span>Auto Analyzer</span> <small style="color:var(--mut);font-weight:400;font-size:11px">r51 PRO · Status sistem · Sinkron simbol Market Watch · Capital Plan + Akun MT5 (bridge 1.1, otomatis) · Auto-backtest + Pedoman · Credibility v3 · Core-6 decision · Evidence scorecard · shadow forward-test · Tail-spike repair · 7-step strip · Trade ticket · Walk-forward</small></h1><button id="hdrTog" class="mob" aria-label="Settings" aria-expanded="false">⚙ Settings</button><button id="mtBtn" type="button" title="Hubungkan ke MetaTrader 5">🔌 MT5</button><span id="mtst" class="badge" hidden></span>
   <input id="key" type="password" placeholder="Optional: Twelve Data key (backup only; every symbol runs keyless)" title="Stored only in this browser"><button id="testKey">Test key</button><input id="tik" type="password" autocomplete="off" placeholder="Optional: Tiingo key (cadangan screener jika Twelve Data habis)" title="Tersimpan hanya di browser ini. Daftar gratis: tiingo.com, lalu Account, API, Token (tiingo.com/account/api/token)"><button id="testTik" title="Uji key Tiingo dan cakupan data: FX, emas, crypto, saham (memakai sekitar 4 request dari jatah 50 per jam)">Test Tiingo</button><button id="netChk">Network check</button><select id="dsrc" class="adv" title="Where candles come from"><option value="auto">Source: Smart (MT5 Bridge if set, Twelve Data for FX/stocks if key, Tiingo when Twelve Data runs out, Binance for gold/crypto)</option><option value="td">Source: Twelve Data first (uses credits)</option><option value="ti">Source: Tiingo first (gratis, 50 request/jam)</option><option value="mt5">Source: MT5 Bridge only (EA lokal, tanpa fallback)</option><option value="free">Source: free feeds only</option></select><input id="kfp" class="adv" type="text" placeholder="Optional: feed Worker URL (Kraken/Yahoo relay)" title="Your own Cloudflare Worker, see feed-proxy.js" style="width:210px"><input id="tdp" type="text" placeholder="Optional: proxy URL (if Twelve Data is blocked)" title="Your own Cloudflare Worker URL; leave empty normally" style="width:190px"><input id="tip" type="text" placeholder="Optional: proxy URL (if Tiingo is blocked)" title="Hanya jika browser memblokir api.tiingo.com (CORS/ISP). Worker Anda harus meneruskan path dan query ke https://api.tiingo.com. Kosongkan normalnya." style="width:190px">
   <input id="sym" type="text" value="XAU/USD" list="symlist" title="Twelve Data symbol">
   <datalist id="symlist"><option>XAU/USD<option>XAG/USD<option>EUR/USD<option>GBP/USD<option>USD/JPY<option>AUD/USD<option>SPY<option>QQQ<option>GLD<option>AAPL<option>NVDA<option>BTC/USD<option>ETH/USD<option>GBP/JPY<option>EUR/JPY<option>USD/CAD<option>IWM<option>MSFT<option>TSLA</datalist>
@@ -2314,9 +2314,9 @@ function renderScan(){
   document.querySelectorAll('#tbl tbody tr').forEach(tr=>tr.onclick=()=>{$('#sym').value=tr.dataset.s;$('#tf').value=$('#scStyle').value;S.mode='live';S.lastKey=null;S.offset=0;load()});
 }
 const EXEC_OK=s=>/^[A-Z]{3}\/[A-Z]{3}$/.test(s)&&!/^(BTC|ETH|SOL|XRP)\//.test(s);
-async function scan0(){
+async function scan0(){S.tkSkip=[];
   if(!KEY()){$('#prog').textContent='enter API key';return}
-  const st=$('#scStyle').value,n=clamp(+$('#swl').value||5,2,15),list=[...new Set($('#wl').value.split(/[\s,]+/).filter(Boolean).map(s=>s.toUpperCase()).filter(s=>!($('#scExec')&&$('#scExec').checked)||EXEC_OK(s)))],useH=$('#scHtf').checked,D=(S.D=S.D||{});
+  const st=$('#scStyle').value,n=clamp(+$('#swl').value||5,2,15),list=[...new Set($('#wl').value.split(/[\s,]+/).filter(Boolean).map(s=>s.toUpperCase()).filter(s=>!($('#scExec')&&$('#scExec').checked)||EXEC_OK(s)).filter(s=>{const ok=!(TFMS[st]<6e4)||BN.ok(s);if(!ok)S.tkSkip.push(s);return ok}))],useH=$('#scHtf').checked,D=(S.D=S.D||{});
   S.scan=[];S.stop=false;
   const t0=Date.now(),total=list.length;let done=0;
   const build=(sym,h)=>{const d=D[sym],A=analyze(d,n);const pv=S.cur;S.cur=sym;try{return{sym,A,h,sg:buildSignal(d,A,h,d.px),am:amd(d,A,vprofile(d,LB[st]))}}finally{S.cur=pv}};
@@ -2333,7 +2333,7 @@ async function scan0(){
   });
   clearTimeout(scan0._t);scan0._t=0;S.cur=S.sym||null;
   const top=S.scan.filter(r=>!r.err&&r.sg.entry!=null);
-  $('#prog').textContent=S.stop?'stopped':`done in ${Math.round((Date.now()-t0)/1000)}s · ${top.length} setup(s)`+(useH?'':' (no HTF check)');
+  $('#prog').textContent=S.stop?'stopped':`done in ${Math.round((Date.now()-t0)/1000)}s · ${top.length} setup(s)`+(useH?'':' (no HTF check)')+(S.tkSkip&&S.tkSkip.length?' · '+S.tkSkip.length+' simbol dilewati (TF detik: hanya XAU/XAG/XPT/BTC/ETH)':'');
   S.scan.forEach(r=>{if(!r.err)r._gp=gdPick(r)});
   if(top.length){const b=top.sort((a,b)=>b.sg.score-a.sg.score)[0];log(`Screener ${STYLE[st]}: best ${b.sym} ${b.sg.status} @ ${fmt(b.sg.entry,b.sym)}`)}
   {const pk=S.scan.filter(r=>r._gp).map(r=>({r,g:r._gp})).sort(gpSort);pk.slice(0,5).forEach(x=>gpAlarm(x.r))}
@@ -5976,13 +5976,13 @@ function canon(b){let u=String(b||'').toUpperCase().replace(/[^A-Z0-9]/g,'');for
 const ST={map:{},list:[],sig:'',n:0};let lastA='',seenP=0;
 const fire=el=>['input','change'].forEach(t=>el.dispatchEvent(new Event(t,{bubbles:true})));
 const cur=()=>(q('#sym').value||'').trim().toUpperCase();
-q('#wl').insertAdjacentHTML('afterend','<div id="symSync" style="font-size:11px;margin:4px 0"><label><input type="checkbox" id="symAuto"> Ikuti Market Watch MT5 otomatis</label> · <span id="symMsg"></span> <button id="symNow" type="button">⇄ Sinkron sekarang</button></div>');
-q('#symAuto').checked=ls('symsync')!=='0';q('#symAuto').onchange=e=>{lw('symsync',e.target.checked?'1':'0');pull(true)};q('#symNow').onclick=()=>pull(true);
-async function pull(force){try{if(typeof MT==='undefined')return;const L=await MT.syms();if(!L||!L.length){q('#symMsg').textContent='Market Watch MT5 kosong atau SMC_Bridge belum mengirim.';return}
+q('#wl').insertAdjacentHTML('afterend','<div id="symSync" style="font-size:11px;margin:4px 0"><label><input type="checkbox" id="symAuto"> Timpa watchlist otomatis dari Market Watch (nonaktif = aman)</label> · <span id="symMsg"></span> <button id="symNow" type="button">⇄ Sinkron sekarang</button></div>');
+q('#symAuto').checked=ls('symsync')==='1';q('#symAuto').onchange=e=>{lw('symsync',e.target.checked?'1':'0');if(e.target.checked)pull('apply')};q('#symNow').onclick=()=>pull('apply');
+async function pull(mode){try{if(typeof MT==='undefined')return;const L=await MT.syms();if(!L||!L.length){q('#symMsg').textContent='Market Watch MT5 kosong atau SMC_Bridge belum mengirim.';return}
  const map={},list=[],skip=[];L.forEach(e=>{const c=canon(e.s);if(c){if(!map[c]){map[c]=e.s;list.push(c)}}else skip.push(e.s)});
- const sig=list.join(',');ST.map=map;ST.list=list;
- if(sig!==ST.sig||force){ST.sig=sig;const dl=q('#symlist');if(dl)dl.innerHTML=list.map(c=>'<option value="'+c+'" label="MT5: '+map[c]+'">').join('');
-  if(q('#symAuto').checked&&list.length){const w=q('#wl');if(w&&w.value.replace(/\s/g,'')!==list.join(',')){w.value=list.join(', ');fire(w)}}}
+ const sig=list.join(',');ST.map=map;ST.list=list;window.__symMap=map;
+ if(sig!==ST.sig||mode==='apply'){ST.sig=sig;const dl=q('#symlist');if(dl)dl.innerHTML=list.map(c=>'<option value="'+c+'" label="MT5: '+map[c]+'">').join('');
+  if((q('#symAuto').checked||mode==='apply')&&list.length){const w=q('#wl');if(w&&w.value.replace(/\s/g,'')!==list.join(',')){w.value=list.join(', ');fire(w)}}}
  q('#symMsg').textContent=list.length+' simbol dari Market Watch'+(skip.length?' · '+skip.length+' dilewati (bukan pair FX/logam: '+skip.slice(0,4).join(', ')+(skip.length>4?'…':'')+')':'');
  const c=cur(),s=q('#sym');if(s){const ok=!!map[c];s.style.outline=ok?'':'2px solid #e0a030';s.title=ok?'MT5: '+map[c]:'Simbol ini tidak ada di Market Watch MT5 (data memakai feed cadangan)'}
 }catch(e){q('#symMsg').textContent='Belum tersambung ke bridge MT5.'}}
@@ -5991,6 +5991,35 @@ function tick(){try{let r=null;try{r=JSON.parse(ls('sync:sym')||'null')}catch(e)
  const c=cur();if(!c)return;
  if(c!==lastA||(r&&r.by==='A'&&r.canon===c&&!r.broker&&ST.map[c])){lastA=c;lw('sync:sym',JSON.stringify({broker:ST.map[c]||'',canon:c,t:Date.now(),by:'A'}))}}catch(e){}}
 setTimeout(pull,2500);setInterval(pull,10000);setInterval(tick,1200);
+}catch(e){try{__elog(e)}catch(_){}}})();
+</script>
+<script>
+/* r51 PRO: bar status sistem (bridge, EA harga, EA akun, watchlist vs MT5, Plan) + preflight screener (TF detik). Hanya membaca. */
+(function(){try{
+const q=s=>document.querySelector(s),ls=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hd=q('header');if(!hd)return;
+hd.insertAdjacentHTML('afterend','<div id="sysBar" role="status" style="display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;padding:6px 12px;font:600 12px/1.4 system-ui,sans-serif;border-bottom:1px solid rgba(128,128,128,.25);background:rgba(128,128,128,.08)"></div>');
+const bar=q('#sysBar'),G='#1fbf75',A='#e0a030',R='#e0556b',N='#8a94ab',dot=(c,t)=>'<span><span style="color:'+c+'">●</span> '+t+'</span>';
+const age=ms=>ms==null?'–':ms<1e3?'<1 dtk':ms<6e4?Math.round(ms/1e3)+' dtk':Math.round(ms/6e4)+' mnt';
+let H=null,err='';
+function wlStat(){const w=((q('#wl')&&q('#wl').value)||'').split(/[\s,]+/).filter(Boolean).map(s=>s.toUpperCase()),m=window.__symMap||{};if(!w.length||!Object.keys(m).length)return null;return{n:w.filter(s=>m[s]).length,t:w.length}}
+function draw(){const p=[];
+ if(err==='cfg')p.push(dot(N,'MT5 belum dikonfigurasi · tombol 🔌 MT5 → Isi otomatis'));
+ else if(err==='down'||!H)p.push(dot(R,'Bridge MT5 tidak terjangkau · jalankan mt5-bridge.js'));
+ else{p.push(dot(G,'Bridge OK'));const sa=H.ingestAgeMs,aa=H.accountAgeMs;
+  p.push(H.symbols>0?dot(sa==null?N:sa<5e3?G:sa<3e4?A:R,'Harga '+H.symbols+' simbol · '+age(sa)):dot(A,'EA harga belum mengirim'));
+  p.push(aa==null?dot(A,'EA akun belum mengirim'):dot(aa<1e4?G:aa<3e4?A:R,'Akun · '+age(aa)));
+  const w=wlStat();if(w)p.push(dot(w.n===w.t?G:A,'Watchlist di MT5 '+w.n+'/'+w.t))}
+ const st=ls('plan:stage'),rk=ls('plan:risk');p.push(dot(st?G:N,'Plan '+(st?esc(st)+(rk?' · risiko ≤ '+esc(rk)+'%':''):'belum diatur')));
+ bar.innerHTML=p.join('')}
+async function poll(){try{const b=(typeof MT!=='undefined')?MT.base():'';if(!b){H=null;err='cfg';draw();return}const r=await fetch(b+'/health',{cache:'no-store'});H=await r.json();err=''}catch(e){H=null;err='down'}draw()}
+const sc=q('#scStyle');
+if(sc){const row=sc.closest('.ctl')||sc.parentElement;row.insertAdjacentHTML('afterend','<div id="scPre" style="display:none;margin:6px 0;padding:8px 10px;border-radius:8px;font-size:12px;border:1px solid #e0a030;background:rgba(224,160,48,.12)"></div>');
+ const pre=q('#scPre');
+ const chk=()=>{const v=sc.value;if(/s$/.test(v)){pre.style.display='block';pre.innerHTML='<b>TF detik dipilih ('+esc(v)+').</b> Hanya XAU, XAG, XPT, BTC, ETH (feed Binance) yang dipindai; simbol lain dilewati, dan tiap simbol perlu mengumpulkan 60 tick dulu. Untuk screener berbasis MT5 pakai 1m ke atas. <button id="scFix" type="button">Pindah ke 15m</button>'}else pre.style.display='none'};
+ sc.addEventListener('change',chk);pre.addEventListener('click',e=>{if(e.target&&e.target.id==='scFix'){sc.value='15m';sc.dispatchEvent(new Event('change',{bubbles:true}))}});chk()}
+draw();setTimeout(poll,1200);setInterval(poll,5000);
 }catch(e){try{__elog(e)}catch(_){}}})();
 </script>
 <script>if(typeof esc==='undefined'){document.body.insertAdjacentHTML('afterbegin','<div style="position:fixed;z-index:999999;inset:0 0 auto 0;padding:12px;background:#b00020;color:#fff;font:600 14px system-ui">Build tidak lengkap: skrip utama tidak termuat. Deploy file index.html hasil build (node build.mjs), bukan file di src/.</div>')}</script>
