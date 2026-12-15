@@ -3724,7 +3724,7 @@ try{const b=$('#bbBt');if(b)b.onclick=()=>{$('#bbOut').innerHTML='<div class="hi
    Pro Swing     = TF 15m · 1h · 4h · 1d   → arah hanya dari D1 + 4H, POI (OB/FVG) di 4H, konfirmasi 1H, pemicu 15m,
                    stop di balik zona HTF, target ke likuiditas (EQH/EQL, swing, range) + ukuran lot dari risiko %.
    Semua angka bisa diubah di objek PRO. Bukan jaminan: stop wajib dipakai. */
-const PRO={minUsd:1,passed:.5,scalp:['15s','30s','1m','5m'],swing:['15m','1h','4h','1d'],
+const PRO={minUsd:1,passed:.5,stat:{minN:20,H:24,z:1.645,margin:.05,floor:.55},scalp:['15s','30s','1m','5m'],swing:['15m','1h','4h','1d'],
   anchor:{'15s':['1m','5m'],'30s':['1m','5m'],'1m':['5m','15m'],'5m':['15m','1h']},
   bars:{'15s':12,'30s':10,'1m':8,'5m':6},
   er:.25,spr:.10,net:1.5,ext:2.5,news:15,cur:null};
@@ -4665,7 +4665,7 @@ proEvents=function(E,rows,upd,emit){
     {const xe=P.by&&R&&P.by[R.e],near=!!(R&&R.state==='LIMIT'&&R.plan&&R.ob&&xe&&R.ob.dist<=.5*xe.a&&R.agree>0&&R.htf&&R.htf.ok&&R.grade&&R.grade!=='B'),m=upd('MA'+id,near,R?R.dir:0);
       if(m.started)emit('MENDEKAT OB',`3-STEP ${id} ${proNm(R.dir)} ${R.grade||''}: harga tinggal ${fmt(R.ob.dist,E.sym)} dari OB ${R.e} ${f(R.ob.bot)}–${f(R.ob.top)} · siapkan entry ${f(R.plan.entry)} · SL ${f(R.plan.sl)} · TP ${f(R.plan.tp)}`,{kind:'KONF',dir:R.dir,tf:R.e},true)}
     const l=upd('ML'+id,!!(R&&R.state==='LIMIT'&&R.plan&&R.ob&&R.agree>0&&R.htf&&R.htf.ok&&R.grade&&R.grade!=='B'),R?R.dir:0);
-    if(l.started&&R&&R.plan&&R.ob)emit('SIAP LIMIT',`3-STEP ${id} ${proNm(R.dir)} ${R.grade||''} siap LIMIT · langkah ①–④ lengkap · OB ${R.e} ${f(R.ob.bot)}–${f(R.ob.top)} · E ${f(R.plan.entry)} · SL ${f(R.plan.sl)} · Target ${f(R.plan.tp)} (RR 1:${R.plan.rr.toFixed(1)})${R.agree<0?' · ⚠ melawan arah Pro':''}`,{kind:'KONF',dir:R.dir,tf:R.e},!!(R.grade&&R.grade!=='B'));
+    if(l.started&&R&&R.plan&&R.ob)emit('SIAP LIMIT',`3-STEP ${id} ${proNm(R.dir)} ${R.grade||''} siap LIMIT · langkah ①–④ lengkap · OB ${R.e} ${f(R.ob.bot)}–${f(R.ob.top)} · E ${f(R.plan.entry)} · SL ${f(R.plan.sl)} · Target ${f(R.plan.tp)} (RR 1:${R.plan.rr.toFixed(1)})${R.stat?' · '+R.stat.short:''}${R.agree<0?' · ⚠ melawan arah Pro':''}`,{kind:'KONF',dir:R.dir,tf:R.e},!!(R.grade&&R.grade!=='B'));
   });
 };
 /* laporan detail: bagian 3-STEP diletakkan tepat setelah kotak rekomendasi, sebelum tabel TF */
@@ -4712,6 +4712,40 @@ function proMtfAgree(P,R){
 }
 /* r11.7 FILTER KREDIBILITAS: setup 3-STEP hanya sah bila (a) TF sweep & TF konfirmasi TIDAK chop,
    (b) scalp: 1H wajib terarah searah setup dan 4H tidak melawan. Data bias kosong = GAGAL (fail-closed). */
+/* r11.10 · STATISTIK TIPE CANDLE (empiris, dari riwayat candle yang sudah dimuat untuk simbol+TF yang sama).
+   Pola: sapuan swing 10 candle + close kembali + ekor penolakan >= 40% + close di 40% sisi searah + ER20 >= 0.20 + searah SMA50 (bukan chop).
+   Hasil historis: apakah harga mencapai +$1 (0.01 lot, sudah termasuk spread/komisi) SEBELUM SL, dalam H candle. Jarak target & SL dinormalkan ke ATR
+   supaya sampel dari rezim volatilitas lain tetap sebanding. Lolos bila sampel >= minN DAN batas bawah Wilson 95% >= max(floor, impas+margin).
+   Ini frekuensi masa lalu pada data yang sama, BUKAN jaminan; sampel tumpang-tindih dikurangi (lompat 6 candle) tetapi tidak dihapus. */
+function proMtfStat(P,R,sym){
+  const K=PRO.stat,S0={ok:false,n:0,win:0,lb:0,be:0,txt:'Statistik: data tidak cukup',short:'statistik n/a',why:'statistik: data tidak cukup'};
+  try{
+    const x=P.by[R.c];if(!x||!x.cc||!x.A||!x.A.atr||!R.plan)return S0;
+    const cc=x.cc,at=x.A.atr,n=cc.length,d=R.dir,aNow=x.a,px=R.plan.entry;
+    let usd=0,cost=0,fb=false;
+    try{const mc=microCalc(sym,px,px-1,px+1);if(mc&&mc.loss>0){usd=mc.loss;cost=mc.cost}}catch(e){__elog(e)}
+    let T;if(usd>0)T=(PRO.minUsd+cost)/usd;else{T=Math.abs(R.plan.tp-px);fb=true}
+    const Sd=R.plan.risk;if(!(aNow>0&&T>0&&Sd>0))return S0;
+    const Ta=T/aNow,Sa=Sd/aNow;let w=0,m=0,i=60;
+    while(i<n-K.H-1){
+      const a=at[i],c=cc[i],rg=c.h-c.l;if(!(a>0)||!(rg>0)){i++;continue}
+      let ext=d>0?Infinity:-Infinity;for(let j=i-10;j<i;j++)ext=d>0?Math.min(ext,cc[j].l):Math.max(ext,cc[j].h);
+      const swept=d>0?(c.l<ext&&c.c>ext):(c.h>ext&&c.c<ext);
+      const wick=d>0?(Math.min(c.o,c.c)-c.l)/rg:(c.h-Math.max(c.o,c.c))/rg,pos=d>0?(c.c-c.l)/rg:(c.h-c.c)/rg;
+      if(!swept||wick<.4||pos<.6){i++;continue}
+      let path=0;for(let j=i-19;j<=i;j++)path+=Math.abs(cc[j].c-cc[j-1].c);
+      const er=path?Math.abs(c.c-cc[i-20].c)/path:0;let sm=0;for(let j=i-49;j<=i;j++)sm+=cc[j].c;sm/=50;
+      if(er<.20||!(d>0?c.c>sm:c.c<sm)){i++;continue}
+      const en=c.c,tp=en+d*Ta*a,sl=en-d*Sa*a;let win=false;
+      for(let j=i+1;j<=i+K.H;j++){const h=d>0?cc[j].h>=tp:cc[j].l<=tp,s=d>0?cc[j].l<=sl:cc[j].h>=sl;if(s)break;if(h){win=true;break}}
+      m++;if(win)w++;i+=6;
+    }
+    const p=m?w/m:0,z=K.z,lb=m?(p+z*z/(2*m)-z*Math.sqrt(p*(1-p)/m+z*z/(4*m*m)))/(1+z*z/m):0,be=Sa/(Ta+Sa),need=Math.max(K.floor,be+K.margin);
+    const ok=m>=K.minN&&lb>=need,pc=v=>Math.round(v*100);
+    const txt=`Statistik ${R.c} (${m} kasus pola sapuan-penolakan searah tren): ${pc(p)}% mencapai ${fb?'target':'+$'+PRO.minUsd} sebelum SL · batas bawah ${pc(lb)}% (perlu ≥ ${pc(need)}%, impas ${pc(be)}%)${fb?' · Balance kosong: memakai jarak ke Final Target':''}`;
+    return{ok,n:m,win:p,lb,be,need,txt,short:`peluang historis ${pc(p)}% (n=${m}, batas bawah ${pc(lb)}%)`,why:m<K.minN?`statistik: sampel ${m} < ${K.minN}`:`statistik: batas bawah ${pc(lb)}% < ${pc(need)}%`};
+  }catch(e){__elog(e);return S0}
+}
 function proMtfHtf(P,R,sym){
   const dir=R.dir,by=P.by||{},bad=[],nm=dir>0?'BUY':'SELL',tn=d=>d>0?'bullish':d<0?'bearish':'chop/range';
   [R.h,R.c].forEach(tf=>{const x=by[tf];if(!x||!x.st)bad.push(tf+' belum ada data');else if(x.st.chop)bad.push(tf+' CHOP (ER '+(x.st.er!=null?x.st.er.toFixed(2):'?')+')')});
@@ -4728,7 +4762,8 @@ function proMtfHtf(P,R,sym){
     if(xb&&xb.st){if(xb.dirBB!==dir)bad.push('BB·SMC·CRT '+R.c+' belum selaras: '+String(xb.head||'-').slice(0,70))}}
   /* r11.8 · target minimal $ (0.01 lot, bersih spread): TP Final Target harus bernilai >= PRO.minUsd */
   if(R.plan){try{const mc=microCalc(sym||PRO.sym,R.plan.entry,R.plan.sl,R.plan.tp);
-    if(mc){const net=mc.net1*mc.loss;if(!(net>=PRO.minUsd))bad.push('target bersih $'+net.toFixed(2)+' < $'+PRO.minUsd)}}catch(e){__elog(e)}}
+    if(mc){const net=mc.net1*mc.loss;if(!(net>=PRO.minUsd))bad.push('target bersih $'+net.toFixed(2)+' < $'+PRO.minUsd)}}catch(e){__elog(e)}
+    R.stat=proMtfStat(P,R,sym);if(!R.stat.ok)bad.push(R.stat.why)}
   return{ok:!bad.length,bad};
 }
 function proMtfGrade(P,R,sym){
@@ -4737,6 +4772,7 @@ function proMtfGrade(P,R,sym){
   if(R.style==='scalp'){const ad=proAlignDom(sym);if(ad)pro=ad}
   R.agree=!pro?0:pro===R.dir?1:-1;
   R.htf=proMtfHtf(P,R,sym);
+  if(R.stat){R.lines.push((R.stat.ok?'✓ ':'✗ ')+R.stat.txt);if(R.plan)R.plan.txt+=' · '+R.stat.short}
   if(!R.htf.ok&&/^(SIAGA|LIMIT|ENTRY|TAHAN)$/.test(R.state)){
     const old=R.label,why=R.htf.bad.join(' · ');
     R.state=(R.state==='SIAGA')?'WATCH':'TAHAN';R.cls=R.state==='WATCH'?'':'warn';
