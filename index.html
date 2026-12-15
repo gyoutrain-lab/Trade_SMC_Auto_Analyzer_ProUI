@@ -2135,8 +2135,15 @@ function noLive(sym,tf,why){
   S.noData={sym,tf,why:String(why||'unknown').slice(0,160)};S.demo=true;S.candles=[];S.A=null;S.sig=null;S.htfTrend=null;S.cp=null;S.closed=false;
   setSrc('NO LIVE DATA · '+S.noData.why.slice(0,50),'demo');$('#px').textContent='—';
   try{renderPanel()}catch(e){__elog(e)}try{draw()}catch(e){__elog(e)}}
+/* v8 · SATU pintu untuk mengganti chart. Pilihan manual (klik scanner, chip, baris Alert Desk, Go, Enter, ganti TF) mengunci chart:
+   otomatisasi (Alert Desk, sinkron Capital Plan) tidak boleh menimpanya tanpa izin. */
+function chartTo(sym,tf,by){const s=String(sym||'').trim().toUpperCase();if(!s)return Promise.resolve();
+  if(tf&&$('#tf').querySelector('option[value="'+tf+'"]'))$('#tf').value=tf;
+  $('#sym').value=s;S.mode='live';S.lastKey=null;S.offset=0;S.pick={sym:s,tf:$('#tf').value,t:Date.now(),by:by||'manual'};return load()}
+window.chartTo=chartTo;
 async function load(force){
   const sym=$('#sym').value.trim().toUpperCase()||'XAU/USD',tf=$('#tf').value,n=clamp(+$('#swl').value||5,2,15);
+  if(S._ps!==sym){S._ps=sym;S.bb=null}   /* v8: garis plan BB milik simbol lama tidak boleh tersisa di chart simbol baru */
   const tok=S.tok=(S.tok||0)+1;let data,live=false;S.sym=sym;S.cur=sym;S.closed=false;S.cp=null;setSrc('Loading…');
   if(S.mode==='csv'&&S.csv){data=S.csv;setSrc('CSV data')}
   else if(!KEY()){return noLive(sym,tf,'enter a key or use a keyless source')}
@@ -2313,7 +2320,7 @@ function gpRender(){
   if(!S.scan.length){el.innerHTML='';return}
   el.innerHTML=`<div class="ckh">GUIDE PICKS · otomatis dari kriteria Entry Guide: searah bias TF atas, zona terverifikasi, harga diskon/premium maksimal sekitar 50% range, belum separuh jalan ke TP1</div>`+(l.length?`<div>${l.map(gpChip).join('')}</div>`:'<div class="hint">Belum ada ticker yang memenuhi kriteria saat ini. Alert juga hanya berbunyi untuk ticker yang lolos.</div>')+`<div class="hint">Penghambat terbanyak pada ticker yang tidak lolos: ${esc(gpWhy())||'–'}</div><div class="hint">${l.length} dari ${tot} ticker memenuhi kriteria · AKTIF = sudah di zona dan terverifikasi · POTENSIAL = zona valid, harga mendekati${er?' · '+er+' gagal dimuat':''} · ${all?'Semua hasil scan ditampilkan (mode manual).':'Yang lain disembunyikan; centang "Tampilkan semua hasil" untuk melihatnya.'}</div>`;
 }
-document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-gp]');if(!b)return;$('#sym').value=b.dataset.gp;$('#tf').value=$('#scStyle').value;S.mode='live';S.lastKey=null;S.offset=0;setTab('chart');load()});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-gp]');if(!b)return;setTab('chart');chartTo(b.dataset.gp,$('#scStyle').value,'chip')});
 {const a=$('#scAll');if(a){a.checked=store('scAll')==='1';a.addEventListener('change',()=>{store('scAll',a.checked?'1':'0');try{renderScan()}catch(e){__elog(e)}})}}
 {const b=$('#bkCal');if(b)b.addEventListener('click',()=>{try{const sym=S.sym||'',c=S.candles,src=($('#src')&&$('#src').textContent)||'';if(!sym||!c||!c.length)return;if(/MT5/i.test(src)){alert('Sumber saat ini sudah MT5 broker, kalibrasi tidak diperlukan.');return}const inp=String($('#bkPx').value||'').trim(),v=parseFloat(inp.replace(',','.'));if(!inp){store(bkoKey(sym),'')}else{if(!(v>0))return;const old=bkoGet(sym),raw=c[c.length-1].c-(old?old.o:0),o=v-raw;if(Math.abs(o)>(/^(AUD|CAD|CHF|EUR|GBP|JPY|NZD|USD)\/(AUD|CAD|CHF|EUR|GBP|JPY|NZD|USD)$/.test(sym.toUpperCase())?0.0015:0.01)*v){alert('Selisih '+(o/v*100).toFixed(2)+'% terlalu besar. Periksa harga MT5 yang diketik; bila sudah benar, feed-nya yang salah: pakai MT5 Bridge.');return}store(bkoKey(sym),JSON.stringify({o,t:Date.now()}))}cache.clear();try{for(let k=localStorage.length-1;k>=0;k--){const q=localStorage.key(k);if(q&&q.indexOf('tdc2:')===0)localStorage.removeItem(q)}}catch(e){__elog(e)}$('#go').click()}catch(e){console.error(e)}})}
 {[['scExec','1'],['gdCompact','0'],['mt5Req','0']].forEach(([id,df])=>{const e=$('#'+id);if(!e)return;const v=store('o_'+id);e.checked=v==null?df==='1':v==='1';e.addEventListener('change',()=>{store('o_'+id,e.checked?'1':'0');try{renderGuide()}catch(x){__elog(x)}})})}
@@ -2333,8 +2340,12 @@ function renderScan(){
   });
   if(!vis.length)h+=`<tr><td colspan="22" class="warn" style="text-align:left;white-space:normal">${S.scan.length?'Belum ada ticker yang memenuhi kriteria Entry Guide (searah bias, zona terverifikasi, diskon/premium maksimal sekitar 50%, belum separuh jalan ke TP1). Centang "Tampilkan semua hasil" bila ingin melihat semuanya.':'Belum ada hasil scan.'}</td></tr>`;
   $('#tbl').innerHTML=h+'</tbody>';try{renderScReco(vis)}catch(e){__elog(e)}try{gpRender()}catch(e){__elog(e)}
-  document.querySelectorAll('#tbl tbody tr').forEach(tr=>tr.onclick=()=>{$('#sym').value=tr.dataset.s;$('#tf').value=$('#scStyle').value;S.mode='live';S.lastKey=null;S.offset=0;load()});
+  scBind();
 }
+function scBind(){const t=$('#tbl');if(!t||t._b)return;t._b=1;
+  /* v8: tabel dirender ulang tiap 250 ms saat scan; baris bisa diganti antara tekan dan lepas. Simbol dicatat saat tekan, klik dipasang sekali di tabel. */
+  t.addEventListener('pointerdown',e=>{const r=e.target.closest&&e.target.closest('tr[data-s]');t._pd=r?{s:r.dataset.s,t:Date.now()}:null});
+  t.addEventListener('click',e=>{const r=e.target.closest&&e.target.closest('tr[data-s]');let s=r?r.dataset.s:null;if(!s&&t._pd&&Date.now()-t._pd.t<1500)s=t._pd.s;t._pd=null;if(!s)return;chartTo(s,$('#scStyle').value,'scanner')})}
 const EXEC_OK=s=>/^[A-Z]{3}\/[A-Z]{3}$/.test(s)&&!/^(BTC|ETH|SOL|XRP)\//.test(s);
 async function scan0(){S.tkSkip=[];
   if(!KEY()){$('#prog').textContent='enter API key';return}
@@ -2738,15 +2749,23 @@ async function run(){
     if(AD.cand&&!(cur&&good(cur))){const lk=AD.cand+'LIVE';if(AD.sent[lk]){delete AD.sent[lk];svS();alarm(`${AD.cand} 15m: earlier alert is CANCELLED. Setup is no longer valid${cur?' ('+cur.sg.status+')':''}. Do not enter; protect any open trade.`,'CANCEL')}AD.cand=null}
     if(!AD.cand&&C.length)AD.cand=C[0].sym;
     if(AD.cand){const r=ok.find(x=>x.sym===AD.cand),g=r.sg,p=g.plan,dr=g.dir>0?'BUY':'SELL',base=r.sym+dr+fmt(p.entry,r.sym),lk=r.sym+'LIVE',sl=`SL ${fmt(p.sl,r.sym)} TP1 ${fmt(p.tp1,r.sym)} TP2 ${fmt(p.tp2,r.sym)}`;
-      if(S.sym!==r.sym||$('#tf').value!=='15m'){$('#sym').value=r.sym;$('#tf').value='15m';S.mode='live';S.lastKey=null;AD.ld=Date.now();await load(true)}
-      else if(Date.now()-(AD.ld||0)>40000){AD.ld=Date.now();await load(true)}
-      let vd={t:'checking',s:''};try{vd=verdict(S.sig)}catch(e){__elog(e)}
-      const fin=S.sym===r.sym&&S.sig&&S.sig.entry!=null&&S.sig.dir===g.dir&&/^ENTRY POINT/.test(vd.t);
+      /* v8: chart hanya pindah ke kandidat bila kotak "Chart ikuti kandidat alert" dicentang (default MATI) dan pengguna tidak memilih manual dalam 5 menit */
+      const onIt=S.sym===r.sym&&$('#tf').value==='15m',fol=$('#adFollow')&&$('#adFollow').checked&&!(S.pick&&S.pick.by!=='alert'&&Date.now()-S.pick.t<3e5);
+      if(fol&&!onIt){AD.ld=Date.now();await chartTo(r.sym,'15m','alert')}
+      else if(onIt&&Date.now()-(AD.ld||0)>40000){AD.ld=Date.now();await load(true)}
+      let vd={t:'checking',s:''};const onNow=S.sym===r.sym&&$('#tf').value==='15m';if(onNow)try{vd=verdict(S.sig)}catch(e){__elog(e)}
+      const fin=onNow&&S.sig&&S.sig.entry!=null&&S.sig.dir===g.dir&&/^ENTRY POINT/.test(vd.t);
       if(fin&&!AD.sent[base+'E']){AD.sent[base+'E']=Date.now();AD.sent[lk]=Date.now();svS();alarm(`${r.sym} 15m ${dr} ENTRY. The main panel says ${vd.t.replace(/ ·.*/,'')}. Entry ${fmt(p.entry,r.sym)}. ${sl}`,'ENTRY')}
+      else if(!fin&&!onNow&&g.inZone&&!AD.sent[base+'R']){AD.sent[base+'R']=Date.now();AD.sent[lk]=Date.now();svS();alarm(`${r.sym} 15m ${dr} setup SIAP di zona ${fmt(p.entry,r.sym)}. Belum final check: klik ${r.sym} di scanner untuk membuka chart-nya. ${sl}`,'PRE')}
       else if(!fin&&!g.inZone&&g.dist<=1.5&&!AD.sent[base+'P']){AD.sent[base+'P']=Date.now();AD.sent[lk]=Date.now();svS();alarm(`${r.sym} 15m ${dr} setup is approaching ${fmt(p.entry,r.sym)}. Not an entry yet. ${sl}`,'PRE')}
-      $('#adBody').insertAdjacentHTML('beforeend',`<div class="hint">Final check (same as the main panel) for ${r.sym}: <b>${esc(vd.t)}</b> ${esc((vd.s||'').slice(0,170))}</div>`)}
+      $('#adBody').insertAdjacentHTML('beforeend',onNow?`<div class="hint">Final check (same as the main panel) for ${r.sym}: <b>${esc(vd.t)}</b> ${esc((vd.s||'').slice(0,170))}</div>`:`<div class="hint">Kandidat ${r.sym} 15m. Chart Anda sedang di ${esc(S.sym||'-')} ${esc($('#tf').value)} dan tidak dipindah. Klik barisnya untuk final check.</div>`)}
   }finally{AD.busy=false}}
 $('#adBody').addEventListener('click',e=>{const t=e.target.closest('tr[data-s]');if(t){$('#sym').value=t.dataset.s;$('#tf').value='15m';$('#go').click()}});
+/* v8: pilihan manual lewat tombol Go / Enter / ganti TF mengunci chart; opsi ikuti-kandidat untuk Alert Desk (default mati) */
+$('#go').addEventListener('click',()=>{S.pick={sym:$('#sym').value.trim().toUpperCase(),tf:$('#tf').value,t:Date.now(),by:'manual'}},true);
+$('#tf').addEventListener('change',()=>{S.pick={sym:$('#sym').value.trim().toUpperCase(),tf:$('#tf').value,t:Date.now(),by:'manual'}});
+$('#adOn').insertAdjacentHTML('afterend','<label class="chk" style="font-size:11px" title="Mati: chart tetap di pilihan Anda. Hidup: chart pindah ke kandidat alert 15m terbaik, kecuali Anda baru memilih sendiri."><input type="checkbox" id="adFollow"> Chart ikuti kandidat alert</label>');
+{const c=$('#adFollow');c.checked=store('adFollow')==='1';c.addEventListener('change',()=>store('adFollow',c.checked?'1':'0'))}
 async function wake(){try{AD.wl=await navigator.wakeLock.request('screen')}catch(e){__elog(e)}}
 document.addEventListener('visibilitychange',()=>{if(AD.on&&document.visibilityState==='visible')wake()});
 /* ===== TIMEFRAME EARLY-ENTRY ALERTS: SMC or CRT on any timeframe, one distinct sound per timeframe ===== */
@@ -3464,6 +3483,7 @@ async function bbMtf(){
   if(!KEY()){el.textContent='Masukkan API key Twelve Data dulu.';return}
   const sym=S.sym||$('#sym').value.trim().toUpperCase(),useT=$('#bbTick')&&$('#bbTick').checked;
   const R=await bbRows(sym,useT,t=>{el.textContent=`Memuat ${t}…`});
+  if(S.sym&&sym!==S.sym)return;   /* v8: pengguna sudah pindah simbol selama memuat */
   if(R.err){el.innerHTML=`<div class="hint warn">${esc(R.err)}</div>`;return}
   const rows=R.rows,miss=R.miss;try{PRO.cur=proDesk(rows,sym)}catch(e){PRO.cur=null}
   if(!rows.length&&!Object.keys(miss).length){el.innerHTML='<div class="hint warn">Belum ada TF yang berhasil dimuat.</div>';return}
@@ -3631,7 +3651,7 @@ function lvBanner(E){
   return`<div class="ckh">${hd} · ${esc(E.sym)} ${fmt(E.px,E.sym)}</div>`+one('scalp')+one('swing');
 }
 function lvRender(E,rows){
-  const sym=E.sym,al=E.al,s=lvState(E);PRO.cur=E.pro||null;S.alCache=S.alCache||{};S.alCache[sym]={al,t:Date.now(),state:s,last:lvLast(E),live:s==='live'};
+  const sym=E.sym,al=E.al,s=lvState(E);if(sym===S.sym)PRO.cur=E.pro||null;   /* v8: engine simbol lain tidak boleh menimpa desk chart aktif */S.alCache=S.alCache||{};S.alCache[sym]={al,t:Date.now(),state:s,last:lvLast(E),live:s==='live'};
   document.querySelectorAll('td[data-alc]').forEach(td=>{if(td.getAttribute('data-alc')===sym){const inner=bbAlignInner(sym);if(inner!==td._h){td._h=inner;td.innerHTML=inner}}});
   const tfS=$('#scStyle')?$('#scStyle').value:'',xs=E.rows[tfS];
   if(xs){const hp=bbHeadParts(xs),pp=bbPlanParts(xs,sym);
@@ -6112,7 +6132,7 @@ const q=s=>document.querySelector(s),ls=k=>{try{return localStorage.getItem(k)}c
 const CUR=new Set(['USD','EUR','GBP','JPY','CHF','AUD','NZD','CAD','XAU','XAG','SGD','NOK','SEK','MXN','ZAR','TRY','HKD','CNH','PLN']),AL={GOLD:'XAUUSD',SILVER:'XAGUSD'};
 function canon(b){let u=String(b||'').toUpperCase().replace(/[^A-Z0-9]/g,'');for(const k in AL)if(u.indexOf(k)===0){u=AL[k];break}
  return u.length>=6&&CUR.has(u.slice(0,3))&&CUR.has(u.slice(3,6))?u.slice(0,3)+'/'+u.slice(3,6):null}
-const ST={map:{},list:[],sig:'',n:0};let lastA='',seenP=0;
+const ST={map:{},list:[],sig:'',n:0};let lastA='',seenP=0;try{const r0=JSON.parse(ls('sync:sym')||'null');if(r0&&r0.by==='P')seenP=r0.t||0}catch(e){}   /* v8: pesan Plan lama tidak boleh menarik chart saat halaman dibuka */
 const fire=el=>['input','change'].forEach(t=>el.dispatchEvent(new Event(t,{bubbles:true})));
 const cur=()=>(q('#sym').value||'').trim().toUpperCase();
 q('#wl').insertAdjacentHTML('afterend','<div id="symSync" style="font-size:11px;margin:4px 0"><label><input type="checkbox" id="symAuto"> Timpa watchlist otomatis dari Market Watch (nonaktif = aman)</label> · <span id="symMsg"></span> <button id="symNow" type="button">⇄ Sinkron sekarang</button></div>');
@@ -6126,7 +6146,7 @@ async function pull(mode){try{if(typeof MT==='undefined')return;const L=await MT
  const c=cur(),s=q('#sym');if(s){const ok=!!map[c];s.style.outline=ok?'':'2px solid #e0a030';s.title=ok?'MT5: '+map[c]:'Simbol ini tidak ada di Market Watch MT5 (data memakai feed cadangan)'}
 }catch(e){q('#symMsg').textContent='Belum tersambung ke bridge MT5.'}}
 function tick(){try{let r=null;try{r=JSON.parse(ls('sync:sym')||'null')}catch(e){}
- if(r&&r.by==='P'&&r.t>seenP){seenP=r.t;const c=canon(r.broker)||String(r.broker||'').toUpperCase();if(c&&c!==cur()){q('#sym').value=c;lastA=c;q('#go').click()}}
+ if(r&&r.by==='P'&&r.t>seenP){seenP=r.t;const c=canon(r.broker);const pk=(typeof S!=='undefined')?S.pick:null;if(c&&c!==cur()&&!(pk&&pk.by!=='sync'&&Date.now()-pk.t<20000)){lastA=c;if(window.chartTo)window.chartTo(c,null,'sync');else{q('#sym').value=c;q('#go').click()}}}
  const c=cur();if(!c)return;
  if(c!==lastA||(r&&r.by==='A'&&r.canon===c&&!r.broker&&ST.map[c])){lastA=c;lw('sync:sym',JSON.stringify({broker:ST.map[c]||'',canon:c,t:Date.now(),by:'A'}))}}catch(e){}}
 setTimeout(pull,2500);setInterval(pull,10000);setInterval(tick,1200);
