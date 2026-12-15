@@ -1615,7 +1615,7 @@ function buildSignal(c,A,htfTrend,px,opt){
     Object.assign(out,{sweep:swp,ev,fvg,react,tapped:ft>=0||pick.inZone,tapT:ft>=0?c[ft].t:null,fresh});
     const pocOK=d>0?entry<=vp.vah:entry>=vp.val,amOK=am.ph==='Accumulation'?false:(am.ph==='Trending'?A.trend===d:am.dir===d);
     out.grade=pick.score>=7&&htfTrend===d&&out.rr>=2&&out.cr<=.1&&pocOK&&(!metal||amOK)?'A':pick.score>=6?'B':'C';
-    {const HARD=['HTF bias','Real structure shift','Order block','Costs & R:R','Candle movement','News blackout','Margin survival'];
+    {const HARD=['HTF bias','Real structure shift','Order block','Costs & R:R','Candle movement','News blackout','Margin survival','Premium / Discount','Chop filter'];
      chk.forEach(x=>{x.h=HARD.indexOf(x.k)>=0});out.hardOK=chk.every(x=>!x.h||x.ok);out.softList=chk.filter(x=>!x.h&&!x.ok).map(x=>x.k);out.softBad=out.softList.length;
      out.tier=out.verified?'A':(out.hardOK&&out.softBad<=(metal?3:2)&&(!metal||out.grade!=='C'))?'B':''}
     if(out.cr>.15){out.status='NO TRADE';out.sub='Spread+slippage is '+Math.round(out.cr*100)+'% of the stop distance: costs would eat the edge';out.entry=null}
@@ -3312,7 +3312,7 @@ function bbSmc(sym,c,A,o){
     const fr=(ev&&evAge<=15&&ev.dir===-s)||swOpp;
     g('fresh',!fr,fr?(swOpp?`Konteks: ${swOpp.side} swept ${la-swOpp.idx} candle lalu (sinyal ${s<0?'bullish':'bearish'}) melawan ${nm}`:`Konteks: ${ev.type} ${ev.dir>0?'bullish':'bearish'} baru ${evAge} candle lalu melawan ${nm}`):`Konteks: tidak ada CHoCH/BOS atau sweep melawan ${nm} dalam 10–15 candle`,swOpp?`${swOpp.side} swept baru`:`${ev&&ev.type||'CHoCH'} lawan baru`);
     g('smc',smc===s,`SMC: tren ${tn(smc)}${smc===s?'':smc===0?' → arah struktur belum mendukung':' → MELAWAN '+nm}`,smc===-s?'melawan SMC':'SMC belum jelas',smc===-s);
-    const zbad=pd&&((s<0&&pd.pct<.2)||(s>0&&pd.pct>.8));
+    const zbad=pd&&((s<0&&pd.pct<.5)||(s>0&&pd.pct>.5));
     g('zone',!zbad,pd?`Zona: ${pd.zone} (${Math.round(pd.pct*100)}% dari range)${zbad?' → '+nm+' di zona ekstrem berlawanan':''}`:'Zona: –',`${nm} di ${s<0?'discount':'premium'} ekstrem`);
     const roomR=free==null?null:free/risk,roomOk=free==null||roomR>=BBP.room;
     g('room',roomOk,free==null?'Ruang: tidak ada OB/FVG lawan yang belum termitigasi di depan harga':`Ruang: ${zn.n} ${f(edge)} hanya ${pp(free)} = ${roomR.toFixed(1)}R dari harga (min ${BBP.room}R)${roomOk?'':' → target 2R tertahan zona'}`,`zona ${zn?zn.n:''} menghadang`);
@@ -3586,8 +3586,12 @@ function lvEvents(E,rows){
     if(k.started)emit('SELARAS',`${nm} ${kd>0?'BUY':'SELL'}: arah antar-TF searah, BELUM ada konfirmasi/pemicu @ ${f(E.px)}`,{kind:'KONF',dir:kd,tf:g==='scalp'?(E.L['15s']?'15s':'1m'):'15m'},true);
   });
   try{proEvents(E,rows,upd,emit)}catch(e){__elog(e)}
-  if(E.sym===S.sym){const tf=$('#tf').value,x=E.rows[tf],t=upd('T|'+tf,!!(x&&x.plan),x&&x.plan?x.dirBB:0);
-    if(t.started)emit('TF',`BB·SMC ${tf} ${x.act} valid @ ${f(E.px)}`,{kind:'TF',dir:x.dirBB,tf},false)}
+  /* r11.11 · BB·SMC·CRT: dievaluasi di 1m/5m/15m untuk simbol ini (tidak harus sedang dipilih di chart), BERSUARA, dan wajib target bersih >= $PRO.minUsd (0.01 lot) */
+  ['1m','5m','15m'].forEach(tf=>{const x=E.rows&&E.rows[tf];if(!x)return;
+    let okU=!!(x&&x.plan);
+    if(okU){try{const mc=microCalc(E.sym,x.plan.entry,x.plan.sl,x.plan.tp);if(mc&&!(mc.net1*mc.loss>=PRO.minUsd))okU=false}catch(e){__elog(e)}}
+    const t=upd('T|'+tf,okU,okU?x.dirBB:0);
+    if(t.started)emit('ENTRY',`BB·SMC·CRT ${tf} ${x.dirBB>0?'BUY':'SELL'} valid ${x.level||''} @ ${f(E.px)} · Entry ${f(x.plan.entry)} · SL ${f(x.plan.sl)} · TP ${f(x.plan.tp)} (RR 1:${x.plan.rr.toFixed(1)})`,{kind:'TF',dir:x.dirBB,tf},true)});
 }
 function lvState(E){return E.closed?'closed':lvStale(E)?'stale':'live'}
 function lvLast(E){const L=E.L['1m']||E.L['5m']||E.L['15m']||E.L['1h']||E.L['1d'];const t=L?(L.d.length?L.d[L.d.length-1].t:0):0;try{return t?new Date(t).toLocaleString('id-ID',{weekday:'short',hour:'2-digit',minute:'2-digit'}):''}catch(e){return''}}
