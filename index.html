@@ -3588,10 +3588,34 @@ function lvEvents(E,rows){
   try{proEvents(E,rows,upd,emit)}catch(e){__elog(e)}
   /* r11.11 · BB·SMC·CRT: dievaluasi di 1m/5m/15m untuk simbol ini (tidak harus sedang dipilih di chart), BERSUARA, dan wajib target bersih >= $PRO.minUsd (0.01 lot) */
   ['1m','5m','15m'].forEach(tf=>{const x=E.rows&&E.rows[tf];if(!x)return;
-    let okU=!!(x&&x.plan);
-    if(okU){try{const mc=microCalc(E.sym,x.plan.entry,x.plan.sl,x.plan.tp);if(mc&&!(mc.net1*mc.loss>=PRO.minUsd))okU=false}catch(e){__elog(e)}}
+    let okU=!!(x&&x.plan),usdBB=null;
+    if(okU){try{const mc=microCalc(E.sym,x.plan.entry,x.plan.sl,x.plan.tp);if(mc){usdBB=mc.net1*mc.loss;if(!(usdBB>=PRO.minUsd))okU=false}}catch(e){__elog(e)}}
+    /* v7: gerbang $ yang menahan alert kini TERLIHAT di log (sebelumnya senyap) */
+    {const hb=upd('H|'+tf,!!(x.plan&&!okU),x.plan&&!okU?x.dirBB:0);if(hb.started)emit('TAHAN',`BB·SMC·CRT ${tf} ${x.dirBB>0?'BUY':'SELL'} lolos semua gate tapi DITAHAN: target bersih ≈ $${usdBB!=null?usdBB.toFixed(2):'?'} < $${PRO.minUsd} untuk 0.01 lot (TP ${f(x.plan.tp)}, jarak ${fmt(Math.abs(x.plan.tp-x.plan.entry),E.sym)})`,null,false)}
     const t=upd('T|'+tf,okU,okU?x.dirBB:0);
     if(t.started)emit('ENTRY',`BB·SMC·CRT ${tf} ${x.dirBB>0?'BUY':'SELL'} valid ${x.level||''} @ ${f(E.px)} · Entry ${f(x.plan.entry)} · SL ${f(x.plan.sl)} · TP ${f(x.plan.tp)} (RR 1:${x.plan.rr.toFixed(1)})`,{kind:'TF',dir:x.dirBB,tf},true)});
+  /* v7 · SMC OB (mesin utama, label "★ TRADE"): alert langsung saat setup terverifikasi dan harga LIVE di zona atau <=1,5 ATR dari zona (sisi yang benar).
+     Tidak bergantung pada band-walk BB (yang baru menyala setelah harga sudah turun ke diskon), tombol scanner, atau selaras tren 1h. Wajib net >= $PRO.minUsd per 0.01 lot: TP1 dulu, lalu TP2 bila TP1 kurang. */
+  ['1m','5m','15m'].forEach(tf=>{try{
+    const L=E.L[tf],sg=L&&L.sg,A=L&&L.A;let on=false,okS=false,inZ=false,dd=0,tgt=null,usd=null,dir=0;
+    if(sg&&A&&sg.entry!=null&&sg.sl!=null&&sg.ob&&sg.dir&&tierOK(sg)&&E.px!=null){
+      dir=sg.dir>0?1:-1;const a=A.atr[A.atr.length-1],px=E.px,lo=Math.min(sg.ob.top,sg.ob.bot),hi=Math.max(sg.ob.top,sg.ob.bot);
+      if(a>0){
+        if(dir<0){inZ=px>=lo&&px<=hi;dd=px<lo?(lo-px)/a:0;on=(inZ||(px<lo&&dd<=1.5))&&px<sg.sl}
+        else{inZ=px>=lo&&px<=hi;dd=px>hi?(px-hi)/a:0;on=(inZ||(px>hi&&dd<=1.5))&&px>sg.sl}
+        if(on){okS=true;
+          const cand=[sg.tp1,sg.tp2].filter(v=>v!=null&&isFinite(v)&&(dir<0?v<sg.entry:v>sg.entry));
+          for(const v of cand){let mc=null;try{mc=microCalc(E.sym,sg.entry,sg.sl,v)}catch(e){__elog(e)}
+            if(!mc){tgt=v;usd=null;break}
+            const u=mc.net1*mc.loss;if(u>=PRO.minUsd){tgt=v;usd=u;break}
+            if(tgt==null||u>usd){usd=u;tgt=null}}
+          if(tgt==null){okS=false}}}}
+    const hs=upd('SH|'+tf,on&&!okS,on&&!okS?dir:0);
+    if(hs.started)emit('TAHAN',`SMC ${tf} ${dir>0?'BUY':'SELL'} ★ TRADE valid tapi DITAHAN: target bersih terbaik ≈ $${usd!=null?usd.toFixed(2):'?'} < $${PRO.minUsd} untuk 0.01 lot (Entry ${f(sg.entry)} · SL ${f(sg.sl)})`,null,false);
+    const s=upd('S|'+tf,on&&okS,on&&okS?dir:0);
+    if(s.started){const rr=Math.abs(tgt-sg.entry)/Math.max(1e-12,Math.abs(sg.entry-sg.sl)),ag=L.htf&&L.htf!==dir;
+      emit('ENTRY',`SMC ${tf} ${dir>0?'BUY':'SELL'} ${inZ?'harga DI zona':'mendekati zona '+dd.toFixed(1)+' ATR'} @ ${f(E.px)} · Entry limit ${f(sg.entry)} · SL ${f(sg.sl)} · TP ${f(tgt)} (RR 1:${rr.toFixed(1)}${usd!=null?' · bersih ≈ $'+usd.toFixed(2)+'/0.01 lot':''})${ag?' · ⚠ lawan tren TF atas, lot minimum':''}${sg.tier==='B'?' · TIER B':''}`,{kind:'TF',dir,tf},true)}
+  }catch(e){__elog(e)}});
 }
 function lvState(E){return E.closed?'closed':lvStale(E)?'stale':'live'}
 function lvLast(E){const L=E.L['1m']||E.L['5m']||E.L['15m']||E.L['1h']||E.L['1d'];const t=L?(L.d.length?L.d[L.d.length-1].t:0):0;try{return t?new Date(t).toLocaleString('id-ID',{weekday:'short',hour:'2-digit',minute:'2-digit'}):''}catch(e){return''}}
