@@ -3724,7 +3724,7 @@ try{const b=$('#bbBt');if(b)b.onclick=()=>{$('#bbOut').innerHTML='<div class="hi
    Pro Swing     = TF 15m · 1h · 4h · 1d   → arah hanya dari D1 + 4H, POI (OB/FVG) di 4H, konfirmasi 1H, pemicu 15m,
                    stop di balik zona HTF, target ke likuiditas (EQH/EQL, swing, range) + ukuran lot dari risiko %.
    Semua angka bisa diubah di objek PRO. Bukan jaminan: stop wajib dipakai. */
-const PRO={minUsd:1,scalp:['15s','30s','1m','5m'],swing:['15m','1h','4h','1d'],
+const PRO={minUsd:1,passed:.5,scalp:['15s','30s','1m','5m'],swing:['15m','1h','4h','1d'],
   anchor:{'15s':['1m','5m'],'30s':['1m','5m'],'1m':['5m','15m'],'5m':['15m','1h']},
   bars:{'15s':12,'30s':10,'1m':8,'5m':6},
   er:.25,spr:.10,net:1.5,ext:2.5,news:15,cur:null};
@@ -4487,6 +4487,21 @@ PRO.mtf={scalp:[{id:'S1',style:'scalp',name:'Scalp · 1H → 15m → 5m (sesuai 
                 {id:'S2',style:'scalp',name:'Scalp cepat · 15m → 5m → 1m',h:'15m',c:'5m',e:'1m',spr:.10,dep:.25,ins:.30}],
          swing:[{id:'W1',style:'swing',name:'Swing · 4H → 1H → 15m',h:'4h',c:'1h',e:'15m',spr:.05},
                 {id:'W2',style:'swing',name:'Swing lebar · 1D → 4H → 1H',h:'1d',c:'4h',e:'1h',spr:.05}]};
+/* r11.9 · SETUP TERLEWAT + LANTAI/LANGIT BARU.
+   Terlewat = harga sudah menempuh >= PRO.passed (50%) jalur dari ekstrem sapuan ke Final Target. Tidak dikejar: tidak ada ENTRY/LIMIT lagi.
+   Setup hidup lagi HANYA bila setelah itu terbentuk BOS valid searah (lantai baru untuk BUY / langit baru untuk SELL); OB baru wajib terbentuk SETELAH BOS itu. */
+function proMtfFloor(xe,xc,dir,s1){
+  const R={passed:false,bos:null,minT:null,prog:0};
+  try{const cc=xe.cc,x0=dir>0?s1.c1.l:s1.c1.h,span=Math.abs(s1.target-x0);if(!(span>0))return R;
+    let ext=x0,pt=null;
+    for(let i=0;i<cc.length;i++){if(cc[i].t<s1.c1.t)continue;const v=dir>0?cc[i].h:cc[i].l;if(dir>0?v>ext:v<ext)ext=v;
+      if(pt==null&&Math.abs(ext-x0)/span>=PRO.passed)pt=cc[i].t}
+    R.prog=Math.abs(ext-x0)/span;R.passed=pt!=null;
+    if(R.passed){const c2=xc.cc,ev=(xc.A.events||[]).filter(e=>e.type==='BOS'&&e.dir===dir&&e.real&&c2[e.idx]&&c2[e.idx].t>pt).pop();
+      if(ev){R.bos={t:c2[ev.idx].t,level:ev.level};R.minT=R.bos.t}}
+  }catch(e){__elog(e)}
+  return R;
+}
 function proConfSweep(x,dir,minT){
   const cc=x.cc,n=cc.length,sw=x.A.swings.filter(s=>s.type===(dir>0?'L':'H'));let best=null;
   for(let j=Math.max(3,n-16);j<n;j++){
@@ -4556,7 +4571,8 @@ function proMtf(by,L,sym){
     if(!s3)step(3,L.c,'Konfirmasi',false,`${L.c}: belum ada sapuan ${dir>0?'low':'high'} swing lalu close kembali ${dir>0?'di atas':'di bawah'} (dalam 16 candle terakhir sejak sweep ${L.h}), atau sapuan sudah gagal (close menembus ekstrem sapuan)`,`③ ${L.c} belum konfirmasi`);
     else if(!s3.conf)step(3,L.c,'Konfirmasi',false,`${L.c}: ${dir>0?'low':'high'} swing ${f(s3.lvl)} disapu ${proAge(s3.age,L.c)} dan close kembali ${dir>0?'di atas':'di bawah'}, ${s3.chopped?`tetapi ${L.c} CHOP (ER ${xc.st.er.toFixed(2)} < 0.20): displacement di pasar berputar adalah rotasi range, BUKAN konfirmasi. Tunggu ${L.c} terarah (ER ≥ 0.20)`:`tetapi belum ada close ${dir>0?'di atas high':'di bawah low'} candle sapuan ${f(dir>0?s3.c.h:s3.c.l)} (belum terkonfirmasi)`}`,`③ ${L.c} ${s3.chopped?'CHOP ≈ bukan konfirmasi':'sweep, tunggu konfirmasi'}`);
     else step(3,L.c,'Konfirmasi',true,`${L.c}: ${dir>0?'low':'high'} swing ${f(s3.lvl)} disapu ${proAge(s3.age,L.c)}, close kembali ${dir>0?'di atas':'di bawah'}, lalu konfirmasi ${s3.conf.type==='displacement'?'close '+(dir>0?'di atas ':'di bawah ')+f(s3.conf.level):s3.conf.type+' menembus '+f(s3.conf.level)} → pasar siap bergerak ${dir>0?'naik':'turun'}`,`③ ${L.c} konfirmasi ✓`);
-    const ob=(s3&&s3.conf)?proObPick(xe,dir,s3.t):null;R.ob=ob;
+    const fl=proMtfFloor(xe,xc,dir,s1);R.fl=fl;
+    const ob=(s3&&s3.conf)?proObPick(xe,dir,Math.max(s3.t,fl.minT||0)):null;R.ob=ob;
     if(!s3||!s3.conf)step(4,L.e,'Order Block',false,'Menunggu konfirmasi langkah 3.','④ menunggu');
     else if(!ob)step(4,L.e,'Order Block',false,`${L.e}: belum ada Order Block ${dir>0?'bullish':'bearish'} yang belum termitigasi dan terbentuk setelah sapuan ${L.c}`,`④ ${L.e} OB belum ada`);
     else{
@@ -4571,6 +4587,9 @@ function proMtf(by,L,sym){
         g('str',ob.strong,`Dorongan keluar dari OB ${ob.leg.toFixed(1)} ATR ${ob.strong?'(kuat)':'(lemah, < 1.5 ATR)'}`,'OB lemah',false);
         g('spr',spr/risk<=L.spr,`Spread ${(spr/risk*100).toFixed(0)}% dari stop (maks ${Math.round(L.spr*100)}%)`,'spread berat');
         const nt=sz?sz.net:null;g('net',nt==null||nt>=PRO.net,nt==null?'Biaya bersih: belum bisa dihitung':`Bersih setelah biaya di Final Target: ${nt.toFixed(1)}R (min ${PRO.net})`,'net < '+PRO.net+'R',nt!=null);
+        {const pdx=(L.style==='scalp'&&by['1h']&&by['1h'].pd)||xc.pd||null;
+          if(pdx&&pdx.hi>pdx.lo){const pc=(entry-pdx.lo)/(pdx.hi-pdx.lo),okd=dir>0?pc<=.5:pc>=.5;
+            g('disc',okd,`Harga entry ${Math.round(pc*100)}% dari range ${L.style==='scalp'?'1H':L.c} (${dir>0?'BUY hanya di DISKON ≤ 50%':'SELL hanya di PREMIUM ≥ 50%'})`,dir>0?'bukan harga diskon':'bukan harga premium')}}
         if(L.style==='scalp'){const ss=proSession(sym),nw=proNews(PRO.news);g('ses',ss.ok,`Sesi: ${ss.txt}`,ss.txt,ss.hard);g('news',!nw,nw?`Berita ${nw} UTC dalam ±${PRO.news} mnt`:'Berita: aman','dekat berita')}
         R.plan={entry,sl,risk,tp,rr,t3,sz,inZone:ob.inZone,limit:!ob.inZone};
         const lot=sz&&!sz.small?' · lot '+sz.lot.toFixed(2):'';R.plan.txt=`${L.e}: E ${f(entry)} · SL ${pp(risk)} · Target ${pp(tp-entry)} (RR 1:${rr.toFixed(1)})${lot}`;
@@ -4580,6 +4599,7 @@ function proMtf(by,L,sym){
     /* keputusan */
     const hardF=R.gates.filter(q=>q.hard&&!q.ok);let gvp=null;try{const gs=govState();if(gs&&gs.paused)gvp=gs.msg||'Risk Governor'}catch(e){__elog(e)}
     if(!okT){R.state='WAIT';R.label=`WAIT · Final Target terlewati, tunggu sweep ${L.h} baru`}
+    else if(fl.passed&&!fl.bos){R.state='LEWAT';R.cls='';R.label=`LEWAT ${proAr(dir)} ${nm} · harga sudah ${Math.round(fl.prog*100)}% menuju Final Target, tidak dikejar · tunggu BOS baru (${dir>0?'lantai':'langit'} baru)`}
     else if(!s3||!s3.conf){R.state='SIAGA';R.cls='warn';R.label=`SIAGA ${proAr(dir)} ${nm} · ${s3&&s3.chopped?L.c+' CHOP: tunggu keluar dari range, belum ada konfirmasi':'tunggu konfirmasi '+L.c}`}
     else if(!ob){R.state='SIAGA';R.cls='warn';R.label=`SIAGA ${proAr(dir)} ${nm} · tunggu Order Block ${L.e}`}
     else if(ob.broken){R.state='WAIT';R.label=`BATAL · harga menembus OB ${L.e}, cari OB baru`}
@@ -4640,6 +4660,10 @@ proEvents=function(E,rows,upd,emit){
     const a=upd('M'+id,!!(R&&R.state==='ENTRY'&&R.plan&&R.agree>0&&R.htf&&R.htf.ok&&R.grade&&R.grade!=='B'),R?R.dir:0);
     if(a.started&&R&&R.plan)emit('ENTRY',`3-STEP ${id} ${proNm(R.dir)} ${R.grade||''} @ ${f(E.px)} · ${R.plan.txt}${R.agree<0?' · ⚠ melawan arah Pro':''}`,{kind:'ENTRY',dir:R.dir,tf:R.e},true);
     if(a.ended)emit('BATAL',`3-STEP ${id} tidak lagi valid`,null,false);
+    {const x=upd('MX'+id,!!(R&&R.state==='LEWAT'),R?R.dir:0);
+      if(x.started)emit('TERLEWAT',`3-STEP ${id} ${proNm(R.dir)}: harga sudah ${Math.round((R.fl?R.fl.prog:0)*100)}% menuju Final Target. Tidak dikejar. Baru dinilai lagi bila ada BOS baru (${R.dir>0?'lantai':'langit'} baru)`,null,false)}
+    {const xe=P.by&&R&&P.by[R.e],near=!!(R&&R.state==='LIMIT'&&R.plan&&R.ob&&xe&&R.ob.dist<=.5*xe.a&&R.agree>0&&R.htf&&R.htf.ok&&R.grade&&R.grade!=='B'),m=upd('MA'+id,near,R?R.dir:0);
+      if(m.started)emit('MENDEKAT OB',`3-STEP ${id} ${proNm(R.dir)} ${R.grade||''}: harga tinggal ${fmt(R.ob.dist,E.sym)} dari OB ${R.e} ${f(R.ob.bot)}–${f(R.ob.top)} · siapkan entry ${f(R.plan.entry)} · SL ${f(R.plan.sl)} · TP ${f(R.plan.tp)}`,{kind:'KONF',dir:R.dir,tf:R.e},true)}
     const l=upd('ML'+id,!!(R&&R.state==='LIMIT'&&R.plan&&R.ob&&R.agree>0&&R.htf&&R.htf.ok&&R.grade&&R.grade!=='B'),R?R.dir:0);
     if(l.started&&R&&R.plan&&R.ob)emit('SIAP LIMIT',`3-STEP ${id} ${proNm(R.dir)} ${R.grade||''} siap LIMIT · langkah ①–④ lengkap · OB ${R.e} ${f(R.ob.bot)}–${f(R.ob.top)} · E ${f(R.plan.entry)} · SL ${f(R.plan.sl)} · Target ${f(R.plan.tp)} (RR 1:${R.plan.rr.toFixed(1)})${R.agree<0?' · ⚠ melawan arah Pro':''}`,{kind:'KONF',dir:R.dir,tf:R.e},!!(R.grade&&R.grade!=='B'));
   });
