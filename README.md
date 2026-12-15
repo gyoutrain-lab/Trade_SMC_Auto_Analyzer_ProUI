@@ -1,182 +1,145 @@
-# SMC Auto Analyzer — MT5 Bridge
+# SMC Analyzer + MT5 (Finex) + Capital Plan: Panduan Pasang, Update, dan Pakai
 
-Aplikasi analisis SMC berbasis browser (`index.html`) yang bisa memakai **harga langsung dari MetaTrader 5 Anda**: candle M1–D1 dan tick real-time, tanpa API key dan tanpa batas kuota.
-
-> **Hanya data harga.** EA tidak membuka, mengubah, atau menutup order, dan tidak membaca saldo atau akun.
+Versi paket: **index r54** · **mt5-bridge 1.2** · **SMC_Bridge r3** · **smc_account v1.30**
 
 ```
-MT5 (EA SMC_Bridge.mq5) ──POST /ingest──▶ mt5-bridge.js (Node) ◀──HTTP + WebSocket── Browser (index.html)
+MT5 (login Finex)
+  |-- EA SMC_Bridge  --> harga: tick dan candle semua simbol Market Watch ---\
+  |-- EA smc_account --> akun: saldo, ekuitas, posisi, riwayat trade --------+--> mt5-bridge.js (Node) --> http://127.0.0.1:8765/
+                                                                             |      |- portfolio-<akun>.json (rekaman di disk)
+                                                                             |      '- index.html (Analyzer + Capital Plan)
 ```
+Semua komponen **hanya membaca**. Tidak ada kode yang membuka, mengubah, atau menutup order. Eksekusi tetap manual di MT5.
 
-## Isi repo
+## 1. Isi paket
 
 | File | Fungsi |
 |---|---|
-| `index.html` | Aplikasi (satu file, siap deploy) |
-| `mt5-bridge.js` | Server lokal tanpa dependensi (butuh Node.js 16+) |
-| `SMC_Bridge.mq5` | Expert Advisor MT5 yang mengirim tick dan candle |
-| `start-bridge.bat` | Launcher Windows: menjalankan bridge dan langsung membuka aplikasi di PC ini |
-| `start-bridge-hp.bat` | Sama, tetapi mode LAN agar bisa dibuka dari HP |
+| `index.html` | Aplikasi: Analyzer, screener, Pro Scalping/Swing, Credibility Gate, Capital Plan |
+| `mt5-bridge.js` | Server lokal 1.2 (Node.js 16+), menyimpan rekaman portofolio |
+| `SMC_Bridge.mq5` | EA harga (r3), mengikuti Market Watch |
+| `smc_account.mq5` | EA akun (v1.30), mengirim akun, posisi, dan riwayat |
+| `Update_SMC.bat` + `update.ps1` | Pemasang/pembaru sekali klik (dengan cadangan) |
+| `Mulai_SMC.bat` | Dipakai tiap hari: nyalakan bridge dan buka aplikasi |
 
-## Persiapan
+## 2. Update dari versi lama
 
-- Windows dengan MetaTrader 5 yang sudah login ke akun broker (demo juga boleh)
-- [Node.js](https://nodejs.org) versi LTS
-- Folder kerja, misalnya `C:\smc`, berisi `mt5-bridge.js` (dan `index.html` bila ingin aplikasi disajikan dari bridge)
+### Cara cepat
+1. Ekstrak zip ke folder biasa (jangan dari dalam zip).
+2. Klik dua kali **`Update_SMC.bat`**. Skrip ini:
+   - mendeteksi folder SMC Anda (`D:\SMC`, lalu `C:\smc`; bila tidak ada, instalasi baru di `C:\smc`),
+   - menawarkan menghentikan bridge lama,
+   - **mencadangkan file lama** ke `backup\tanggal-jam`,
+   - menyalin file baru; `mt5-bridge.keys.json` (kunci Anda) dan `portfolio-*.json` **tidak disentuh**,
+   - menyalin kedua EA ke semua folder data MT5 dan mencoba mengompilasinya dengan MetaEditor,
+   - menyalakan bridge dan membuka aplikasi.
+3. Lanjutkan di MT5 (bagian 3). Bagian ini tidak bisa otomatis.
 
-## Pemasangan (4 langkah)
+### Cara manual
+1. Di jendela cmd bridge tekan **Ctrl+C**.
+2. Salin dan timpa ke `D:\SMC`: `index.html`, `mt5-bridge.js`, `SMC_Bridge.mq5`, `smc_account.mq5`. Jangan hapus `mt5-bridge.keys.json`.
+3. `cd /d D:\SMC` lalu `node mt5-bridge.js`. Jendela harus menampilkan **versi 1.2** dan kunci yang sama.
+4. Salin kedua `.mq5` ke MT5 (*File > Open Data Folder > MQL5 > Experts*), tekan F4, buka tiap file, tekan **F7**: harus 0 errors.
 
-### 1. Jalankan bridge
+## 3. Pasang EA di MT5
 
-```
-cd C:\smc
-node mt5-bridge.js
-```
+1. *Tools > Options > Expert Advisors*: centang **Allow WebRequest for listed URL**, tambahkan `http://127.0.0.1:8765` (sekali saja). Tombol **Algo Trading** hijau.
+2. **Copot EA lama** dari chart: klik kanan chart > *Expert Advisors > Remove*.
+3. Ctrl+N > klik kanan *Expert Advisors > Refresh*.
+4. Seret **SMC_Bridge** ke satu chart dan **smc_account** ke chart lain (satu chart satu EA). Tab **Common**: centang *Allow Algo Trading*.
 
-Jendela ini **harus tetap terbuka** selama dipakai. Ia mencetak **Kunci EA (BridgeKey)**; salin untuk langkah 3. Kunci disimpan di `mt5-bridge.keys.json` sehingga tidak berubah tiap kali dijalankan.
-
-### 2. Pasang EA
-
-1. Salin `SMC_Bridge.mq5` ke `MQL5\Experts` (MT5: *File → Open Data Folder*).
-2. Buka MetaEditor, kompilasi dengan **F7**. Hasil yang benar: `0 errors`.
-3. Di MT5: *Tools → Options → Expert Advisors* → centang **Allow WebRequest for listed URL** → **Add** `http://127.0.0.1:8765`.
-4. Pastikan tombol **Algo Trading** di toolbar aktif.
-
-### 3. Pasang EA ke chart
-
-Seret **SMC_Bridge** ke satu chart mana saja, lalu isi tab *Inputs*:
+**Inputs SMC_Bridge**
 
 | Input | Isi |
 |---|---|
-| `BridgeKey` | Kunci EA dari jendela bridge |
-| `SymbolList` | Nama simbol **persis** seperti di Market Watch, pisah koma. Contoh: `XAUUSDm,EURUSDm,GBPUSDm`. Kosong = simbol chart ini |
-| `BridgeUrl` | Biarkan `http://127.0.0.1:8765` |
-| `HistoryBars` | Candle riwayat per timeframe (default 1000) |
-| `TimerMs` | Interval kirim tick, ms (default 250; turunkan ke 100 untuk lebih rapat) |
+| `BridgeUrl` | `http://127.0.0.1:8765` |
+| `BridgeKey` | `74afbf5a45c2e3ef3e17e7d7` (sudah terisi bawaan; harus sama dengan kunci di jendela bridge) |
+| `SymbolList` | kosong |
+| `HistBars` | `1000` |
+| `UseMarketWatch` | `true` |
+| `MaxSymbols` | `14` |
+| `WatchSec` | `20` |
 
-Berhasil bila pojok kiri atas chart menampilkan `SMC_Bridge | n simbol | OK …` dengan angka `tick` yang terus naik.
+**Inputs smc_account**
 
-### 4. Hubungkan aplikasi
-
-Buka aplikasi, klik **🔌 MT5** → **Isi otomatis** → **Tes koneksi** → **Simpan & pakai**. Tulisan sumber di kanan atas chart harus diawali `MT5 · …`.
-
-Pilih **MT5 saja** di dialog bila tidak ingin aplikasi berpindah diam-diam ke feed cadangan saat bridge mati.
-
-## Pemakaian harian (2 klik)
-
-Setelah pemasangan langkah 1-4 selesai sekali:
-
-1. Buka MT5 (EA tetap menempel di chart, tidak perlu dipasang ulang).
-2. Klik dua kali **`start-bridge.bat`** di folder `C:\smc`. Bridge menyala dan aplikasi terbuka sendiri di `http://127.0.0.1:8765/`.
-
-Syaratnya `index.html` berada di folder yang sama dengan `mt5-bridge.js` (opsi B di bawah). URL dan key tersimpan di browser, jadi tidak perlu diisi ulang. Jendela hitam bridge jangan ditutup.
-
-**Cek berhasil:** badge **MT5 ● live**, teks sumber diawali `MT5 · ...`, dan pada scorecard baris *Sumber harga = MT5 broker* berwarna hijau.
-
-## Cara membuka aplikasi
-
-**A. Dari GitHub Pages / hosting (https)** — jalan untuk browser di PC yang sama dengan bridge. Chrome dan Edge mengizinkan halaman https memanggil `http://127.0.0.1`. Brave perlu mematikan Shields untuk situs itu. **Bila `index.html` di-host di domain Anda sendiri** (Netlify, Cloudflare Pages, dll.), tambahkan domain itu ke `ALLOW_ORIGINS`, kalau tidak bridge menolak (`origin`). Membuka `index.html` langsung sebagai file (`file://`) juga tidak disarankan; pakai opsi B.
-
-**B. Dari bridge sendiri (paling kompatibel)** — taruh `index.html` di folder yang sama dengan `mt5-bridge.js`, lalu buka `http://127.0.0.1:8765/`.
-
-**C. Dari HP (satu Wi-Fi)** — jalankan bridge dalam mode LAN:
-
-```
-set HOST=0.0.0.0&&node mt5-bridge.js        (Windows cmd)
-HOST=0.0.0.0 node mt5-bridge.js             (Linux / macOS)
-```
-
-Bridge mencetak alamat seperti `http://192.168.x.x:8765/?k=<ReadKey>`. Buka alamat itu di browser HP; URL dan key terisi otomatis. Izinkan Node.js di Windows Firewall bila diminta. HP **tidak** bisa memakai `127.0.0.1`.
-
-### HP langkah demi langkah
-
-MT5 versi HP tidak bisa menjalankan EA, jadi **PC tetap harus menyala** dengan MT5 dan bridge berjalan. HP hanya menjadi layar.
-
-1. Pasang EA di PC (langkah 1-3 di atas).
-2. Tutup jendela bridge yang lama, lalu klik dua kali **`start-bridge-hp.bat`**.
-3. Catat alamat `http://192.168.x.x:8765/?k=...` yang tercetak di jendela.
-4. Bila Windows Firewall bertanya, pilih **Allow** untuk Node.js (jaringan Private).
-5. Di browser HP yang terhubung ke **Wi-Fi yang sama**, ketik alamat itu persis. URL dan key terisi otomatis.
-6. Klik **🔌 MT5 → Tes koneksi → Simpan & pakai**, lalu cek badge **MT5 ● live**.
-
-Catatan: mode ini tidak bisa dipasang sebagai PWA (ikon layar utama). Alamat IP PC bisa berubah; bila HP tidak tersambung lagi, baca alamat baru di jendela bridge. Jangan membuka aplikasi dari GitHub Pages atau hosting https untuk mode ini.
-
-## Variabel lingkungan bridge (opsional)
-
-| Variabel | Default | Keterangan |
-|---|---|---|
-| `PORT` | `8765` | Bila diubah, ubah juga `BridgeUrl` di EA, daftar WebRequest MT5, dan kolom URL di aplikasi |
-| `HOST` | `127.0.0.1` | `0.0.0.0` untuk akses dari HP/LAN |
-| `BRIDGE_KEY` | acak, tersimpan | Kunci untuk EA |
-| `READ_KEY` | acak, tersimpan | Kunci baca untuk akses LAN/HP |
-| `ALLOW_ORIGINS` | `https://gyoutrain-lab.github.io` | Origin halaman aplikasi yang boleh memanggil bridge (pisah koma). Ganti bila aplikasi di-host di domain lain |
-| `APP_FILE` | `index.html` | File aplikasi yang disajikan di `/` |
-
-## Bila MT5 tidak tersambung: feed cadangan dan Kalibrasi broker
-
-Dalam mode *Smart*, aplikasi pindah ke feed gratis (Kraken/Yahoo) saat bridge mati. Feed itu adalah venue lain, bukan harga broker Anda. Pada perbandingan EURUSD, selisihnya sekitar **5-9 pip** pada harga terakhir, high, dan dasar dip. Karena itu teks sumber di kiri bawah chart berwarna **oranye** ("belum dikalibrasi") saat memakai feed tersebut.
-
-Bila terpaksa memakai feed gratis:
-
-1. Lihat harga sekarang di MT5 (PC atau HP).
-2. Ketik di kolom **Harga MT5 sekarang** di sebelah tombol Analyze, lalu klik **Kalibrasi broker**. Semua candle digeser ke harga broker. Berlaku 8 jam; kosongkan kolom lalu klik untuk reset.
-3. Pakai hasilnya hanya sebagai **bias arah dan area kunci**. Level entry dan SL dicek ulang di MT5. Kalibrasi menyamakan level harga, bukan kedalaman wick.
-
-Aplikasi juga memfilter lonjakan palsu pada candle yang sedang berjalan dan menolak tick liar, supaya tidak muncul candle raksasa akibat print buruk dari feed gratis. Filter ini tidak aktif untuk data MT5.
-
-## Memakai hasil dengan aman (broker lokal, mis. Finex)
-
-1. Pastikan badge **MT5 ● live**. Bila oranye, kalibrasi dulu atau jangan eksekusi.
-2. Ambil dari aplikasi: bias, zona OB/FVG, level likuiditas. Gambar garis horizontal di level itu di MT5, jangan menyalin angka mentah.
-3. Beri buffer SL minimal sebesar spread nyata. Cek spread di Market Watch pada jam Anda trading.
-4. Hindari entry saat rollover (sekitar 22:00 UTC) dan di sekitar berita besar. Spread melebar dan feed paling tidak rapi.
-5. Bila muncul **DATA ANOMALI** atau **NO TRADE**, tunggu candle berikutnya dan cek MT5. Centang **Wajib MT5** di pengaturan bila ingin entry ditahan otomatis saat sumber bukan MT5.
-6. Cek nama simbol broker Anda di Market Watch (mis. akhiran `m`) sebelum mengisi `SymbolList`.
-7. Uji di akun demo dulu. Aplikasi ini alat bantu analisis, bukan saran finansial dan bukan jaminan arah harga.
-
-## Pemecahan masalah
-
-| Gejala | Penyebab dan solusi |
+| Input | Isi |
 |---|---|
-| **`MT5 ✗ bridge tidak terjangkau`** | Browser tidak bisa menyambung sama sekali. (1) Jendela `node mt5-bridge.js` tertutup: jalankan lagi. (2) Buka `http://127.0.0.1:8765/health` di browser yang sama; harus muncul `"ok":true`. (3) Di HP, `127.0.0.1` tidak berlaku: pakai mode LAN. (4) Browser memblokir https→http lokal: buka aplikasi dari `http://127.0.0.1:8765/`. (5) Port atau URL di kolom MT5 berbeda dari yang tercetak di bridge |
-| `401` / "read key" / "origin" | Bridge hidup tetapi menolak. Dari HP/LAN pakai alamat berisi `?k=`. Dari domain lain, tambahkan ke `ALLOW_ORIGINS` |
-| "EA belum mengirim data" | Bridge benar, masalahnya di MT5. Cek kunci EA, daftar WebRequest, tombol Algo Trading, dan tab *Experts* |
-| Pojok chart: `URL belum diizinkan` | URL belum ada di *Tools → Options → Expert Advisors*. Tambahkan persis sama dengan `BridgeUrl` |
-| Pojok chart: `BridgeKey salah` | Salin ulang Kunci EA dari jendela bridge |
-| Log MT5: `simbol '…' TIDAK ADA` | Nama di `SymbolList` tidak persis seperti Market Watch (huruf besar/kecil, akhiran `m`, `.a`, `.r`) |
-| Simbol tidak ditemukan di aplikasi | Isi pemetaan manual di dialog MT5, format `XAU/USD=XAUUSDm` |
-| Candle tidak bergerak di M1 | Badge MT5 harus `● live` (bukan `○ polling`); sumber di chart harus diawali `MT5 ·`; pojok chart harus `OK` dengan `tick` naik. Pasar tutup berarti memang tidak ada tick |
-| Beberapa menit riwayat kosong di awal | Normal: EA memuat riwayat bertahap, sinkron ulang otomatis sekitar 20 detik setelah start |
-| `Port 8765 sudah dipakai` | Ada bridge lama yang masih jalan. Tutup, atau jalankan dengan `PORT=8766` |
+| `BridgeUrl` | `http://127.0.0.1:8765` |
+| `BridgeKey` | `74afbf5a45c2e3ef3e17e7d7` |
+| `SymbolList` | kosong |
+| `SendSec` | `2` |
+| `UseMarketWatch` | `true` |
+| `MaxSymbols` | `14` |
+| `HistDays` | `365` |
 
-Bridge restart tidak perlu memasang ulang EA: EA mengirim ulang riwayat secara otomatis.
+`UseMarketWatch` dan `MaxSymbols` **harus sama** di kedua EA. Bila kunci bridge Anda berbeda (mis. file kunci terhapus), pakai kunci yang tertulis di jendela bridge.
 
-## Keamanan
+## 4. Watchlist dan Market Watch
 
-- Bridge **hanya membuka data harga**; tidak ada endpoint order atau akun.
-- Secara bawaan bridge hanya menerima koneksi dari PC yang sama (`127.0.0.1`). Akses LAN memerlukan Read key.
-- `/ingest` (jalur EA) selalu memerlukan `BridgeKey`.
-- **Jangan commit `mt5-bridge.keys.json` ke repo publik.** Tambahkan ke `.gitignore`:
+Dari watchlist asli (42 simbol), **14 simbol FX dan logam** yang bisa dibaca dari MT5:
 
-  ```
-  mt5-bridge.keys.json
-  ```
+`EUR/USD, USD/CHF, EUR/CHF, EUR/GBP, AUD/USD, NZD/USD, AUD/NZD, USD/CAD, XAU/USD, XAG/USD, GBP/USD, USD/JPY, GBP/JPY, EUR/JPY`
 
-## Batasan
+1. Di MT5 buka Market Watch (Ctrl+M) > klik kanan > **Symbols**, tampilkan ke-14 simbol itu. Nama persisnya di Finex bisa berakhiran lain (mis. `XAUUSD`, `XAUUSDm`); gunakan yang tampil di kolom Symbol.
+2. Sembunyikan simbol lain (klik kanan > *Hide*) agar 14 itu berada di urutan teratas.
+3. Di Analyzer, kartu SMC Screener punya preset baru **"Finex MT5 · 14 pair FX + logam"**. Tombol **⇄ Sinkron sekarang** di bawah watchlist mengisi watchlist dari Market Watch. Watchlist lama tidak ditimpa kecuali Anda menekannya.
+4. Saham, ETF, dan kripto di watchlist asli tetap bisa dipindai lewat feed cadangan, tetapi tidak berasal dari MT5.
 
-- Waktu candle dikonversi dari waktu server broker ke UTC memakai offset saat ini. Saat broker berpindah jam musim panas, candle lama sebelum pergantian itu bisa bergeser 1 jam.
-- Candle H4 dan D1 mengikuti batas waktu broker, bukan 00:00 UTC.
-- Timeframe yang disediakan: M1, M5, M15, H1, H4, D1.
-- Volume yang dikirim adalah `tick_volume`.
+Bila nama di Finex tidak otomatis cocok, isi kolom **Map simbol** di dialog 🔌 MT5, mis. `XAU/USD=XAUUSDm`.
 
-## Referensi endpoint bridge
+## 5. Verifikasi (di browser)
 
-| Endpoint | Keterangan |
+| Alamat | Hasil benar |
 |---|---|
-| `GET /health` | Status: `ingestAgeMs`, `clockSkewMs`, jumlah simbol dan klien |
-| `GET /symbols` | Daftar simbol dan timeframe yang tersedia |
-| `GET /candles?symbol=X&tf=M5&n=500` | Candle `[t(ms UTC), o, h, l, c, v]` urut naik, plus `bid`, `ask`, `ageMs` |
-| `GET /tick?symbol=X` | Tick terakhir |
-| `WS /ws` | Stream `{"type":"tick","s","b","a","t"}` |
-| `GET /` | Menyajikan `index.html` |
-| `POST /ingest` | Khusus EA (header `X-Key: <BridgeKey>`) |
+| `http://127.0.0.1:8765/health` | `"version":"1.2"`, `symbols` sekitar 14, `ingestAgeMs` dan `accountAgeMs` kecil |
+| `http://127.0.0.1:8765/account` | `server` berisi nama server Finex, `cur`, `lev`, `login` terisi |
+| `http://127.0.0.1:8765/portfolio` | `login` terisi, `hist` terisi (sekitar 10 menit setelah EA dipasang, bila akun punya riwayat) |
+| `http://127.0.0.1:8765/` (Ctrl+F5) | Bar status di bawah header hijau |
+
+Bar status juga memberi peringatan kuning bila bridge atau EA akun masih versi lama, atau jumlah simbol EA harga berbeda dengan EA akun.
+
+## 6. Pemakaian harian
+
+1. Buka MT5, pastikan login Finex dan kedua EA aktif (wajah tersenyum di chart).
+2. Klik dua kali `Mulai_SMC.bat` (membaca folder tempatnya berada).
+3. Biarkan jendela bridge dan tab aplikasi terbuka agar forward test dan rekaman berjalan.
+
+## 7. Capital Plan
+
+**Kartu 1: rencana entry.** Klik simbol di screener; Capital Plan menulis ringkasan seperti *"Jika BUY XAUUSD 0.01 lot di 2000: kena SL rugi -$5 (-0,50%), ekuitas jadi $995; kena TP1 untung +$10 (+1,00%), ekuitas jadi $1010"*, plus margin, dari rencana SMC, Pro Scalping, dan Pro Swing. Lot otomatis dari risiko tahap, atau isi sendiri. Di bawahnya: floating P/L, hasil hari ini, total risiko semua posisi, eksposur mata uang yang berkorelasi.
+
+**Kartu 2: riwayat portofolio.** Riwayat trade akun (`HistDays` 365 hari) dikirim tiap 10 menit dan disimpan di `portfolio-<nomor akun>.json` di folder bridge, bersama rekaman ekuitas tiap 5 menit. Kartu menampilkan perubahan hari ini, 7 hari, 30 hari, seluruh riwayat, winrate, profit factor, drawdown, setoran, dan penarikan. Persentase dihitung per trade terhadap saldo saat itu, jadi setoran dan penarikan tidak dihitung sebagai untung.
+
+**Tahap modal:** S0 paper (0%), S1 0,5%, S2 0,75%, S3 1% (batas atas). Naik tahap hanya bila bukti forward test dan uji nol memenuhi syarat yang tampil di Capital Plan.
+
+## 8. Kapasitas
+
+- Ekuitas: hingga 60.000 titik (tiap 5 menit, sekitar 7 bulan), lalu bagian lama ditipiskan.
+- Riwayat trade: 6.000 transaksi per pengiriman EA, 8.000 di bridge.
+- Bridge menyimpan maksimal 3.000 bar per TF; EA mengirim `HistBars` = 1000. Angka beban untuk 14 simbol ini estimasi, belum diukur. Bila lambat, turunkan `MaxSymbols` atau `HistBars`.
+
+## 9. Pemecahan masalah
+
+| Gejala | Solusi |
+|---|---|
+| `error 4014` di tab Experts | `http://127.0.0.1:8765` belum ada sebagai baris di daftar WebRequest. Tambahkan, lalu pasang ulang EA. |
+| `symbols: 0` | Market Watch kosong, atau EA harga belum dipasang/Algo Trading mati. |
+| "tidak ada simbol valid" | Anda mengisi `SymbolList` dengan nama kanonik (`XAU/USD`). Kosongkan dan pakai Market Watch. |
+| Banner "data akun tidak segar" | EA smc_account berhenti atau MT5 terputus dari broker. Cek `accountAgeMs` di `/account`. |
+| Banner "tidak cocok dengan Finex" | Kolom profil broker di Capital Plan tidak sama dengan nama server MT5. Samakan atau kosongkan. |
+| Screener penuh pesan "Feed detik hanya untuk..." | Dropdown TF screener di TF detik. Pindah ke 1m ke atas. |
+| `/portfolio` kosong | EA smc_account belum v1.30, atau belum 10 menit, atau akun tanpa riwayat. |
+| Update_SMC.bat gagal | Pakai cara manual (bagian 2). |
+| Port 8765 dipakai | Bridge lama masih jalan; tutup jendelanya. |
+
+## 10. Keamanan dan batas
+
+- Bridge hanya `127.0.0.1` secara bawaan. Mode HP (`set HOST=0.0.0.0`) membuka jaringan lokal dan butuh ReadKey.
+- Jangan membagikan atau mengunggah `mt5-bridge.keys.json` dan `portfolio-*.json` (riwayat akun Anda). Kunci EA tertulis di file `.mq5` bawaan paket ini; ganti bila Anda membagikan file tersebut.
+- Sebelum akun real, buka kedua `.mq5` di MetaEditor dan pastikan tidak ada pemanggilan order.
+- Alat edukasi dan manajemen risiko, bukan nasihat investasi berlisensi, dan bukan jaminan hasil. Risiko di Capital Plan belum memasukkan spread, komisi, dan swap. Pastikan Finex berizin dan mulai dari akun demo.
+
+## 11. Deploy
+
+- **Di PC sendiri (disarankan):** `index.html` di folder bridge, buka `http://127.0.0.1:8765/`.
+- **GitHub Pages:** unggah `index.html`. Halaman https yang memanggil bridge lokal butuh izin "Akses jaringan lokal" di Chrome/Edge, dan origin Pages harus ada di `ALLOW_ORIGINS`. Safari dan sebagian Firefox bisa memblokirnya.
