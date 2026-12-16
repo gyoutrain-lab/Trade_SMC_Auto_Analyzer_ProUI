@@ -2779,7 +2779,7 @@ $('#adOn').parentNode.insertAdjacentHTML('beforebegin',`<div class="ckh" style="
 <div id="adTt" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${TFA.map(t=>`<button data-tt="${t}">♪ ${t}</button>`).join('')}</div>
 <label class="chk" style="margin-top:6px"><input type="checkbox" id="adCt"> Izinkan alert counter-trend (melawan Pro Scalping; tidak disarankan)</label>
 <div class="hint">Auto symbols: leave Watch symbols blank. Every 15 min it ranks gold, silver and the forex majors and crosses that are open in the current session, and keeps the best 4 (spread small against ATR, trending, normal volatility). Forex needs your Twelve Data key; below 15m only the keyless metals are scanned, to protect your daily credits.<br>Sound guide: 1m one high tick · 5m double beep · 15m triple buzz · 1h four-note melody · 4h two long low tones · 1d slow deep arpeggio. BUY sounds end higher, SELL sounds end lower. Tap a ♪ button to learn each sound (plays BUY then SELL). r11.5: alert hanya dikirim bila searah Pro Scalping (konsensus TF), CRT dinilai dari candle HTF yang sudah tutup, dan harga harus kembali minimal 0,15 ATR ke dalam range; yang melawan arah tampil sebagai watch only tanpa bunyi. An alert fires once per setup, only at the early stage: a verified SMC zone that price is inside or within 2 ATR of, or a fresh CRT sweep that closed back inside its range with room to the 50% target. It does not repeat at confirmation. Press Start alerts to run it.</div>
-<div id="adTl" style="overflow-x:auto"></div>`);
+<div id="adTl" style="overflow-x:auto"></div><div id="adAj"></div>`);
 $('#adCt').checked=store('adCt')==='1';$('#adCt').addEventListener('change',()=>store('adCt',$('#adCt').checked?'1':'0'));
 $('#adTs').value=store('adTs')||'';$('#adTs').addEventListener('input',()=>store('adTs',$('#adTs').value.trim()));
 {const sel=tfSel();document.querySelectorAll('#adTfs input').forEach(i=>{i.checked=sel.includes(i.dataset.tf);i.addEventListener('change',()=>store('adTf',[...document.querySelectorAll('#adTfs input')].filter(x=>x.checked).map(x=>x.dataset.tf).join(',')))})}
@@ -2807,6 +2807,47 @@ async function autoPick(n){
     if(cost<=.2&&e.er>=.2&&e.ratio>=.6&&e.ratio<=1.8)sc.push({s,v:Math.min(e.er/.45,1)*50+(1-Math.min(cost*5,1))*30+Math.min(e.ratio,1.4)/1.4*20})}catch(x){__elog(x)}});
   sc.sort((x,y)=>y.v-x.v);AD.auto={at:Date.now(),list:sc.slice(0,4).map(x=>x.s),cand:cand.length};return AD.auto.list}
 const hintAuto=()=>AD.auto?`<div class="hint">Auto watchlist (${AD.auto.cand} open markets checked, refreshed every 15 min${(+$('#bal').value||1e9)<=200?', only markets your balance can carry at 0.01 lot':''}): <b>${AD.auto.list.join(', ')||'none passes the spread / trend filter right now'}</b>${TDK()?'':' · add a Twelve Data key to include forex'}</div>`:'';
+/* ===== r52 JURNAL ALERT OTOMATIS: tiap alert (searah) dan tiap sinyal yang ditahan (melawan) dicatat sendiri, lalu dilacak ke TP/SL dengan trackPlan yang sama dengan forward test ===== */
+const ajGet=()=>{try{return JSON.parse(store('alj')||'[]')}catch(e){return[]}},ajSet=a=>store('alj',JSON.stringify(a.slice(-600)));
+const AJST={sl:'SL',tp1be:'TP1 + BE',tp2:'TP2',missed:'terlewat',expired:'tidak terisi',timeout:'waktu habis'};
+function ajLog(sym,tf,h,cls,px){try{
+  const P=h&&h.P;if(!P||![P.entry,P.sl,P.tp1].every(Number.isFinite))return;
+  const risk=Math.abs(P.entry-P.sl);if(!(risk>0)||(P.tp1-P.entry)*h.dir<=0||(P.entry-P.sl)*h.dir<=0)return;
+  const a=ajGet(),ex=a.find(x=>x.id===h.key);
+  if(ex){if(cls==='ok'&&ex.cls==='lawan'&&!ex.st){ex.cls='ok';ex.seen=Date.now();ajSet(a);ajRender()}return}
+  const p2=Number.isFinite(P.tp2)&&(P.tp2-P.entry)*h.dir>0?P.tp2:P.entry+h.dir*3*risk;
+  a.push({id:h.key,sym,tf,kind:h.kind,dir:h.dir,cls,seen:Date.now(),P:{entry:P.entry,sl:P.sl,tp1:P.tp1,tp2:p2},cr:INFO(sym,px).spr/risk,st:null,r:null});
+  ajSet(a);ajRender()}catch(e){__elog(e)}}
+async function ajTrack(){
+  const a0=ajGet();if(!a0.some(e=>!e.st))return;const g={},res={};
+  a0.forEach(e=>{if(!e.st)(g[e.sym+'|'+e.tf]=g[e.sym+'|'+e.tf]||[]).push(e)});
+  for(const k in g){const [sym,tf]=k.split('|');let d;try{d=await scTd(sym,tf)}catch(e){continue}if(!d||d.length<30)continue;
+    g[k].forEach(e=>{const bar=TFMS[tf]||6e4,age=Date.now()-e.seen;let li=-1;for(let i=d.length-1;i>=0;i--)if(d[i].t<=e.seen){li=i;break}
+      if(li<0){if(age>70*bar)res[e.id]={st:'expired',r:null,ct:Date.now()};return}
+      let T;try{T=trackPlan({P:e.P,d:e.dir,ob:{top:Infinity,bot:-Infinity},lockI:li},d)}catch(x){__elog(x);return}
+      if(T.st==='sl'||T.st==='tp1be'||T.st==='tp2')res[e.id]={st:T.st,r:T.r-e.cr,ct:d[T.k].t};
+      else if(T.st==='missed')res[e.id]={st:'missed',r:null,ct:Date.now()};
+      else if(T.st==='pending'&&age>12*bar)res[e.id]={st:'expired',r:null,ct:Date.now()};
+      else if((T.st==='open'||T.st==='tp1open')&&age>60*bar)res[e.id]={st:'timeout',r:T.r-e.cr,ct:Date.now()}})}
+  if(Object.keys(res).length){const a=ajGet();a.forEach(e=>{if(!e.st&&res[e.id])Object.assign(e,res[e.id])});ajSet(a)}
+  ajRender()}
+function ajRender(){const el=$('#adAj');if(!el)return;
+  const a=ajGet(),cl=a.filter(e=>e.st&&e.r!=null),op=a.filter(e=>!e.st),
+    ST=x=>{const n=x.length,w=x.filter(e=>e.r>0).length,t=x.reduce((s,e)=>s+e.r,0);return n?`${n} selesai · menang ${w} (${Math.round(w/n*100)}%) · rata-rata ${(t/n).toFixed(2)}R · total ${t.toFixed(2)}R`:'0 selesai'},
+    ok=cl.filter(e=>e.cls==='ok'),lw=cl.filter(e=>e.cls==='lawan'),
+    rows=a.slice(-12).reverse().map(e=>{const w=new Date(e.seen).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),
+      s=e.st?(AJST[e.st]||e.st):'berjalan',c=e.r==null?'':e.r>0?'up':'dn';
+      return`<tr><td>${esc(w)}</td><td>${esc(e.sym)}</td><td>${esc(e.tf)}</td><td>${esc(e.kind)} ${e.dir>0?'BUY':'SELL'}</td><td>${e.cls==='ok'?'searah (alert)':'ditahan (melawan)'}</td><td class="${c}">${esc(s)}</td><td class="${c}">${e.r==null?'–':(e.r>0?'+':'')+e.r.toFixed(2)+'R'}</td></tr>`}).join('');
+  el.innerHTML=`<div class="ckh" style="margin-top:10px">JURNAL ALERT · otomatis, tanpa isi manual</div>
+<div class="kv" style="margin-top:6px"><div>Alert searah Pro Scalping</div><div>${ST(ok)}</div><div>Ditahan (melawan, pembanding)</div><div>${ST(lw)}</div><div>Berjalan / menunggu</div><div>${op.length}</div></div>
+<div class="hint">${cl.length>=100?'Sampel cukup untuk dinilai.':'BELUM CUKUP BUKTI: '+cl.length+'/100 trade selesai.'} Tiap alert yang berbunyi dicatat sendiri (entry, SL, TP1, TP2), lalu dilacak ke hasilnya dengan aturan forward test yang sama: 50% ditutup di TP1, sisanya TP2, stop pindah ke entry, spread dikurangkan. Sinyal yang ditahan karena melawan Pro Scalping ikut dicatat sebagai pembanding: bila kolom searah tidak lebih baik dari yang ditahan, filter itu tidak menambah nilai. Pencatatan jalan selama tab terbuka dan Start alerts aktif; saat aplikasi dibuka lagi, hasil yang terlewat dilanjutkan dari candle. Entry CRT dihitung di harga saat alert; entry SMC sebagai limit di zona.</div>
+${rows?`<div style="overflow-x:auto"><table><thead><tr><th>Waktu WIB</th><th>Simbol</th><th>TF</th><th>Sinyal</th><th>Kelas</th><th>Status</th><th>Hasil</th></tr></thead><tbody>${rows}</tbody></table></div><button class="b s" id="adAjCsv" type="button">Unduh jurnal alert (CSV)</button> <button class="b s" id="adAjClr" type="button">Hapus jurnal alert</button>`:'<div class="hint">Belum ada alert tercatat. Begitu alert pertama berbunyi, barisnya muncul di sini.</div>'}`}
+document.addEventListener('click',ev=>{const t=ev.target;if(!t||!t.id)return;
+  if(t.id==='adAjCsv'){const a=ajGet(),q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"',H=['waktu_utc','simbol','tf','sinyal','arah','kelas','entry','sl','tp1','tp2','status','R'];
+    const txt=[H.join(',')].concat(a.map(e=>[new Date(e.seen).toISOString(),e.sym,e.tf,e.kind,e.dir>0?'BUY':'SELL',e.cls==='ok'?'searah':'ditahan',e.P.entry,e.P.sl,e.P.tp1,e.P.tp2,e.st||'berjalan',e.r==null?'':e.r.toFixed(3)].map(q).join(','))).join('\n');
+    const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([txt],{type:'text/csv'}));l.download='jurnal-alert-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(l);l.click();setTimeout(()=>{URL.revokeObjectURL(l.href);l.remove()},500)}
+  else if(t.id==='adAjClr'&&confirm('Hapus seluruh jurnal alert di browser ini?')){ajSet([]);ajRender()}});
+ajRender();setTimeout(()=>{ajTrack().catch(e=>__elog(e))},20000);
 async function tfRun(){
   if(AD.tb)return;AD.tb=true;
   const n=clamp(+$('#swl').value||5,2,15),sel=tfSel(),rows=[];let syms=[],auto=false;
@@ -2822,24 +2863,25 @@ async function tfRun(){
         const px=d.px!=null?d.px:d[d.length-1].c,L=d.length,f=x=>fmt(x,sym),a=A.atr[L-1],bs=[S.M,S.K,S.cur,S.demo];let sg,K;
         S.cur=sym;S.demo=false;try{sg=buildSignal(d,A,ht,px,{sym});K=crtFor(d,{sym,bt:true})}finally{S.M=bs[0];S.K=bs[1];S.cur=bs[2];S.demo=bs[3]}
         const nm=sym.replace('/',' '),hit=[];
-        if(sg.entry!=null&&tierOK(sg)&&(sg.inZone||sg.dist<=2))hit.push({kind:'SMC',dir:sg.dir,key:`${sym}|${tf}|SMC|${sg.dir}|${f(sg.entry)}`,
+        if(sg.entry!=null&&tierOK(sg)&&(sg.inZone||sg.dist<=2))hit.push({kind:'SMC',dir:sg.dir,P:{entry:sg.entry,sl:sg.sl,tp1:sg.tp1,tp2:(sg.plan&&sg.plan.tp2!=null)?sg.plan.tp2:sg.tp2},key:`${sym}|${tf}|SMC|${sg.dir}|${f(sg.entry)}`,
           txt:`${nm} ${tf} ${sg.dir>0?'BUY':'SELL'} early entry, SMC. Zone ${f(sg.entry)}${sg.inZone?', price is in the zone':', '+sg.dist.toFixed(1)+' ATR away'}. SL ${f(sg.sl)}, TP1 ${f(sg.tp1)}. Wait for the reaction candle.`});
         if(K&&!K.pend&&!K.live&&L-1-K.sw<=12&&(K.dir>0?(px<K.mid&&px>K.ext&&px-K.lo>=.15*a):(px>K.mid&&px<K.ext&&K.hi-px>=.15*a))){
           const risk=Math.abs(px-K.ext)+.25*a,rr=Math.abs(K.mid-px)/risk;
-          if(rr>=1.2&&INFO(sym,px).spr*1.2/risk<=.15)hit.push({kind:'CRT',dir:K.dir,key:`${sym}|${tf}|CRT|${K.dir}|${K.hi}|${K.lo}`,
+          if(rr>=1.2&&INFO(sym,px).spr*1.2/risk<=.15)hit.push({kind:'CRT',dir:K.dir,P:{entry:px,sl:K.ext-K.dir*.25*a,tp1:K.mid,tp2:K.tgt},key:`${sym}|${tf}|CRT|${K.dir}|${K.hi}|${K.lo}`,
             txt:`${nm} ${tf} ${K.dir>0?'BUY':'SELL'} early entry, CRT. ${K.dir>0?'Low':'High'} swept, range ${f(K.lo)} to ${f(K.hi)} reclaimed. SL beyond ${f(K.ext)}, TP1 ${f(K.mid)}, TP2 ${f(K.tgt)} (${rr.toFixed(1)}R to TP1). Confirm with a lower timeframe CHoCH.`})}
         {const ct=$('#adCt')&&$('#adCt').checked,dom=tfProDom(sym),blk=[];
           for(let i=hit.length-1;i>=0;i--){const h=hit[i],g=dom!==null?(dom===h.dir?'ok':dom===0?'netral':'lawan'):((A.trend===h.dir&&ht===h.dir)?'ok':'lawan');
-            if(g!=='ok'&&!ct){blk.push((h.dir>0?'BUY ':'SELL ')+h.kind);hit.splice(i,1)}}
+            if(g!=='ok'&&!ct){ajLog(sym,tf,h,'lawan',px);blk.push((h.dir>0?'BUY ':'SELL ')+h.kind);hit.splice(i,1)}}
           if(blk.length&&!hit.length){st='watch only · '+blk.join(', ')+' tidak searah '+(dom!==null?'Pro Scalping ('+(dom>0?'▲':dom<0?'▼':'≈ netral')+')':'tren '+tf+'/'+(HTF[tf]||'TF atas'));cls='warn'}}
         {const bl=+$('#bal').value||0;if(hit.length&&bl>0&&bl<=200&&['fx','metal'].includes(INFO(sym).cls)){
           hit.forEach(x=>{x.m=x.kind==='SMC'?microCalc(sym,sg.entry,sg.sl,sg.tp1):microCalc(sym,px,K.ext,K.mid);if(x.m)x.txt+=` 0.01 lot risks $${x.m.loss.toFixed(2)} (${x.m.pct.toFixed(0)}% of balance).`});
           const keep=hit.filter(x=>!x.m||(x.m.pct<=15&&x.m.mlSL>=300));if(!keep.length){st='skipped · too big for $'+bl;cls='warn'}hit.length=0;keep.forEach(x=>hit.push(x))}}
         if(hit.length){st=hit.map(h=>(h.dir>0?'BUY ':'SELL ')+h.kind).join(' + ');cls=hit[0].dir>0?'up':'dn';
-          hit.filter(h=>!AD.ts[h.key]).forEach(h=>{AD.ts[h.key]=Date.now();svT();tfAlert(tf,h.dir,h.kind,h.txt);st+=' · alerted'})}
+          hit.filter(h=>!AD.ts[h.key]).forEach(h=>{AD.ts[h.key]=Date.now();svT();tfAlert(tf,h.dir,h.kind,h.txt);ajLog(sym,tf,h,'ok',px);st+=' · alerted'})}
       }catch(e){st=String(e.message).slice(0,50);cls='warn'}
       rows[ji]=`<tr><td>${sym}</td><td>${tf}</td><td class="${cls}">${esc(st)}</td></tr>`});
     $('#adTl').innerHTML=(auto?hintAuto():'')+(rows.length?`<table><thead><tr><th>Symbol</th><th>TF</th><th>Early entry (${new Date().toLocaleTimeString()})</th></tr></thead><tbody>${rows.join('')}</tbody></table>`:(sel.length?'':'<div class="hint">Tick at least one timeframe.</div>'))
+  ;try{await ajTrack()}catch(e){__elog(e)}
   }finally{AD.tb=false}}
 $('#adOn').addEventListener('click',()=>{AD.on=!AD.on;$('#adOn').textContent=AD.on?'Stop alerts':'Start alerts';
   if(AD.on){AD.ctx=AD.ctx||new(window.AudioContext||window.webkitAudioContext)();AD.ctx.resume();if('Notification' in window&&Notification.permission==='default')Notification.requestPermission();wake();run();AD.t=setInterval(run,30000);tfRun();AD.t2=setInterval(tfRun,30000)}
