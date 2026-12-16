@@ -2272,19 +2272,19 @@ function atrCell(r){
 /* Guide Score 0-100: gate lolos 30 · kedalaman diskon/premium 20 · kedekatan ke zona 15 · konfirmasi 10 · ruang R:R 15 · biaya spread 10 · sesi 5 */
 const GP_MIN=60;
 function gdEval(r){
-  const no=w=>({pick:null,why:w});
+  const no=(w,ran)=>({pick:null,why:w,ran:!!ran});
   try{
     if(!r||r.err||!r.sg||!r.A)return no('data tidak tersedia');
     const s=r.sg,A=r.A;if(s.entry==null||!s.dir)return no(s.chk?(s.failed?'ditahan gate: '+s.failed:'ditahan: '+String(s.sub||'').replace(/[0-9.]+/g,'#').slice(0,60)):'tidak ada zona OB/FVG (skor <5)');
     const d=s.dir,biasOK=r.h!=null?(r.h===d&&A.trend===d):A.trend===d;if(!biasOK)return no('bias TF atas tidak searah');
-    const pct=A.pd.pct,dep=d>0?pct:1-pct;if(dep>.55)return no('harga keluar dari area diskon/premium (lebih dari 55% range)');
+    const pct=A.pd.pct,dep=d>0?pct:1-pct;if(dep>.55)return no('harga keluar dari area diskon/premium (lebih dari 55% range)',true);
     const D=S.D&&S.D[r.sym];if(!D||!D.length)return no('data tidak tersedia');
     if(D.stale)return no('data cache/basi');{const sus=susOf(r.sym,$('#scStyle').value);if(sus)return no('data anomali: '+sus)}
     const tfm=TFMS[($('#scStyle')||{}).value]||6e4,open=mkt(r.sym).open;
     if(open&&Date.now()-D[D.length-1].t>3*tfm+6e4)return no('candle terakhir basi (feed tertinggal)');
     const pxv=D.px!=null?D.px:D[D.length-1].c;
     if((pxv-s.sl)*d<=0)return no('harga menembus SL');
-    const prog=s.tp1!=null&&s.tp1!==s.entry?(pxv-s.entry)/(s.tp1-s.entry):0;if(prog>=.5)return no('sudah lebih dari 50% menuju TP1');
+    const prog=s.tp1!=null&&s.tp1!==s.entry?(pxv-s.entry)/(s.tp1-s.entry):0;if(prog>=.5)return no('sudah lebih dari 50% menuju TP1',true);
     const chk=s.chk||[],bad=chk.filter(x=>!x.ok).length,tot=chk.length;
     let cat=null;
     const tok=tierOK(s);
@@ -2422,7 +2422,7 @@ function gpCancel(sym,dir,why){
  const arm=()=>{try{if(al&&al.checked&&'Notification' in window&&Notification.permission==='default')Notification.requestPermission()}catch(e){__elog(e)}try{if(as&&as.checked&&navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{})}catch(e){__elog(e)}};
  document.addEventListener('click',arm,{once:true});
  document.addEventListener('visibilitychange',()=>{try{if(document.visibilityState==='visible'&&as&&as.checked&&navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{})}catch(e){__elog(e)}})}
-function chg(r,b){const e=gdEval(r),g=e.pick,pc=r._gp?r._gp.cat:'',pd=r._gp?r._gp.dir:0;r._gp=g;if(sk(r)!==b){log(`${r.sym}: ${r.sg.status}${r.sg.entry!=null?' @ '+fmt(r.sg.entry,r.sym):''}${r.sg.inZone?' · IN ZONE':''}`)}if(g&&g.cat!==pc)gpAlarm(r);else if(!g&&pc)gpCancel(r.sym,pd,e.why)}
+function chg(r,b){const e=gdEval(r),g=e.pick,prev=r._gp||null;if(sk(r)!==b){log(`${r.sym}: ${r.sg.status}${r.sg.entry!=null?' @ '+fmt(r.sg.entry,r.sym):''}${r.sg.inZone?' · IN ZONE':''}`)}if(g){const pc=prev?prev.cat:'';r._gp=g;r._gpMiss=0;if(g.cat!==pc)gpAlarm(r);return}if(!prev){r._gp=null;r._gpMiss=0;return}/* v10: gerak searah = BUKAN pembatalan; kedip data ditahan 5 siklus; invalidasi lain butuh 2 siklus berturut-turut */if(e.ran){r._gp=null;r._gpMiss=0;log('GUIDE JALAN: '+r.sym+' '+(prev.dir>0?'BUY':'SELL')+' setup sudah berjalan ('+e.why+'). Bukan pembatalan, jangan dikejar; amankan posisi yang sudah terbuka.');return}const glitch=/cache|basi|anomali|tidak tersedia|error/.test(String(e.why||''));r._gpMiss=(r._gpMiss||0)+1;if(r._gpMiss<(glitch?5:2))return;r._gp=null;r._gpMiss=0;gpCancel(r.sym,prev.dir,e.why)}
 /* Live auto-scan: candles refresh only when a bar closes (structure changes only then); live price is polled only for symbols with an active plan */
 async function autoCycle(){
   if(!$('#asc').checked||S.scanBusy||S.asBusy||Date.now()<(S.asNext||0))return;
