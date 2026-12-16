@@ -6589,5 +6589,158 @@ setInterval(()=>{if(sh.classList.contains('on')&&!document.hidden)draw()},15000)
 window.__PM={open:open_,state,close};
 }catch(e){try{__elog(e)}catch(_){}}})();
 </script>
+<script>
+/* ===== r50 · PLAYBOOK STATISTIK & KESIAPAN ENTRY =====
+   Menyatukan: (1) profil aktivitas jam/hari (prior umum + realisasi dari candle yang dimuat),
+   (2) baseline peluang dari statistik umum (gambler's ruin, prinsip refleksi), (3) bukti jurnal forward test aplikasi (Wilson 95%),
+   (4) hasil Entry Guide, Pro Scalping/Pro Swing dan chart, menjadi skor kesiapan, jendela waktu (WIB) dan alert timing.
+   Semua angka prior bersifat indikatif (pola umum pasar), bukan data broker Anda dan bukan jaminan. */
+(function(){try{
+const R={sel:'',av:{},busy:false,msg:'',sent:{},ks:{},rcm:{}};
+const lsg=(k,d)=>{try{return JSON.parse(store(k)||'null')||d}catch(e){return d}};
+R.av=lsg('r50av',{});R.sent=lsg('r50sent',{});
+const FX=[28,26,24,24,26,30,40,72,86,76,70,70,92,100,100,92,72,48,36,30,26,22,20,22],
+ MET=[36,34,30,30,32,36,46,76,88,78,72,74,94,100,100,94,76,52,40,34,30,26,24,28],
+ CRY=[55,50,40,34,32,34,38,52,60,60,64,72,82,96,100,94,80,70,62,56,50,46,46,50],
+ DOW={fx:[.3,.85,1,1,1,.85,0],metal:[.3,.85,1,1,1,.85,0],stock:[0,.9,1,1,1,.9,0],crypto:[.7,.9,1,1,1,.9,.65]};
+const cl=s=>{let c='stock';try{c=INFO(s,1).cls}catch(e){}return c==='crypto'?'crypto':c==='metal'?'metal':c==='fx'?'fx':'stock'};
+const nyf=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',minute:'numeric',hour12:false});
+const nyAt=ms=>{const p=nyf.formatToParts(new Date(ms)),g=t=>p.find(x=>x.type===t).value;return{d:g('weekday'),h:(+g('hour')%24)+(+g('minute'))/60}};
+const wf=new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',hour12:false}),
+ df=new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',weekday:'short',day:'numeric'});
+const WIB=ms=>wf.format(new Date(ms)).replace('.',':'),dayW=ms=>df.format(new Date(ms));
+const openAt=(sym,ms)=>{const c=cl(sym);if(c==='crypto')return true;const n=nyAt(ms);if(c==='stock')return n.d!=='Sat'&&n.d!=='Sun'&&n.h>=9.5&&n.h<16;return!(n.d==='Sat'||(n.d==='Fri'&&n.h>=17)||(n.d==='Sun'&&n.h<17))};
+function real(sym){const d=S.D&&S.D[sym];if(!d||d.length<120)return null;const k=d.length+'|'+d[d.length-1].t,c=R.rcm[sym];if(c&&c.k===k)return c.v;
+ let v=null;const step=d[1].t-d[0].t;
+ if(step>0&&step<=36e5){const rg=d.map(x=>x.h-x.l),med=rg.slice().sort((a,b)=>a-b)[rg.length>>1]||0;
+  if(med>0){const sum=Array(24).fill(0),cnt=Array(24).fill(0);d.forEach((x,i)=>{const h=new Date(x.t).getUTCHours();sum[h]+=rg[i]/med;cnt[h]++});
+   const mean=sum.map((s,h)=>cnt[h]?s/cnt[h]:null),mx=Math.max(...mean.filter(x=>x!=null));if(mx>0)v={p:mean.map(m=>m==null?null:100*m/mx),n:Math.min(...cnt)}}}
+ R.rcm[sym]={k,v};return v}
+function rawW(sym,ms){const c=cl(sym),h=new Date(ms).getUTCHours();let pr;
+ if(c==='stock'){const n=nyAt(ms).h;pr=(n<9.5||n>=16)?0:n<10.5?100:n<11.5?70:n<14?45:n<15?62:86}
+ else pr=(c==='crypto'?CRY:c==='metal'?MET:FX)[h];
+ if(c!=='stock'){const rv=real(sym);if(rv&&rv.p[h]!=null){const w=Math.min(.6,rv.n/25*.6);pr=(1-w)*pr+w*rv.p[h]}}
+ return pr}
+const wAt=(sym,ms)=>openAt(sym,ms)?Math.round(rawW(sym,ms)*(DOW[cl(sym)][new Date(ms).getUTCDay()]||0)):0;
+function nextWin(sym,ms){const t0=Math.floor(ms/36e5)*36e5;let st=null,en=null;
+ for(let i=0;i<96;i++){const t=t0+i*36e5,w=wAt(sym,t+18e5);if(st==null){if(w>=70){st=t;en=t+36e5}}else{if(w>=60)en=t+36e5;else break}}
+ return st==null?null:{start:st,end:en,now:st<=ms}}
+const winTxt=w=>{if(!w)return'tidak ada jendela kuat dalam 4 hari';const n=Date.now();return(w.now?'SEKARANG sampai ':(dayW(w.start)!==dayW(n)?dayW(w.start)+' ':'')+WIB(w.start)+'–')+WIB(w.end)+' WIB'};
+const erf=x=>{const s=Math.sign(x);x=Math.abs(x);const t=1/(1+.3275911*x);return s*(1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-x*x))},Phi=z=>.5*(1+erf(z/Math.SQRT2));
+function sigC(r){const d=S.D&&S.D[r.sym];if(!d||d.length<40||!r.A||!r.A.atr)return null;const a=r.A.atr[r.A.atr.length-1];if(!(a>0))return null;
+ const df=[];for(let i=Math.max(1,d.length-60);i<d.length;i++)df.push(d[i].c-d[i-1].c);const m=df.reduce((p,x)=>p+x,0)/df.length;
+ return Math.sqrt(df.reduce((p,x)=>p+(x-m)**2,0)/(df.length-1))/a}
+const wil=(w,n)=>{if(!n)return{p:0,lo:0,hi:1};const z=1.96,p=w/n,d=1+z*z/n,c=p+z*z/(2*n),s=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n));return{p,lo:(c-s)/d,hi:(c+s)/d}};
+const sessOf=h=>h<7?'Asia':h<12?'London':h<21?'New York':'Off';
+function evid(c,pbe,now){let a=[];try{a=fwGet().filter(e=>e.r!=null&&(e.st==='sl'||e.st==='tp1be'||e.st==='tp2')&&cl(e.sym)===c)}catch(e){}
+ const W=x=>x.filter(e=>e.r>0).length,n=a.length,all=wil(W(a),n),sn=sessOf(new Date(now).getUTCHours()),as=a.filter(e=>sessOf(new Date(e.seen||e.ct||0).getUTCHours())===sn),ss=wil(W(as),as.length);
+ let txt='belum ada bukti (n='+n+'/30): pakai baseline acak',pts=2;
+ if(n>=30&&pbe!=null){if(all.lo>pbe){txt='edge terindikasi (batas bawah '+Math.round(all.lo*100)+'% > impas '+Math.round(pbe*100)+'%)';pts=5}else if(all.hi<pbe){txt='DI BAWAH impas (win '+Math.round(all.p*100)+'%, n='+n+')';pts=0}else{txt='belum meyakinkan (win '+Math.round(all.p*100)+'%, n='+n+')';pts=2}}
+ return{n,all,sn,sn_n:as.length,ss,txt,pts}}
+function kes(r){
+ const o={r,sym:r.sym,st:'PANTAU',sc:0,dir:0,why:'',comp:[],w:0,win:null,pt:null,eta:null,p0:null,pbe:null,ev:null,rr:0};
+ try{const s=r.sg,A=r.A,sym=r.sym,c=cl(sym),now=Date.now(),open=mkt(sym).open,ge=gdEval(r),pk=ge.pick;
+  const dir=(s&&s.dir)||(A&&A.trend)||0;o.dir=dir;o.cls=c;o.w=wAt(sym,now);o.win=nextWin(sym,now);
+  const tok=tierOK(s),chk=(s&&s.chk)||[],bad=chk.filter(x=>!x.ok).length,tot=chk.length,inZ=!!(s&&(s.inZone||s.tapped)),conf=!!(s&&(s.react||s.conf===true)),hasE=!!(s&&s.entry!=null&&s.dir);
+  const add=(k,v,m,t)=>{o.comp.push({k,v:Math.round(v),m,t});o.sc+=v},ar$=x=>x>0?'▲':x<0?'▼':'≈';
+  add('Bias TF atas',!dir?0:(r.h!=null?((r.h===dir&&A.trend===dir)?20:(A.trend===dir?10:0)):(A.trend===dir?14:0)),20,'TF scan '+ar$(A.trend)+(r.h!=null?' · HTF '+ar$(r.h):' · HTF mati'));
+  add('Zona entry',hasE?(inZ?20:s.dist==null?0:s.dist<=1?16:s.dist<=2?11:s.dist<=3?6:0):0,20,hasE?(inZ?'harga di zona':(s.dist!=null?s.dist.toFixed(1)+' ATR dari entry':'–')):'belum ada zona');
+  add('Gate SMC',tot?15*(tot-bad)/tot:0,15,tot?(tot-bad)+'/'+tot+' lolos':'–');
+  add('Konfirmasi',conf?10:0,10,conf?'reaksi/CHoCH ada':'belum ada');
+  add('Sesi & hari',open?o.w*.15:0,15,'bobot '+o.w+'/100');
+  let ar='';try{ar=String(atrRead(r).txt||'').split(' ')[0]}catch(x){__elog(x)}
+  add('Volatilitas & biaya',ar==='CLEAN'?10:ar==='CAUTION'?5:ar==='AVOID'?0:5,10,ar||'–');
+  const rr1=hasE?(s.rr1||s.rr||0):0;o.rr=rr1;add('Ruang R:R',rr1>=2?5:rr1>=1.5?3:0,5,rr1?rr1.toFixed(1)+'R ke TP1':'–');
+  if(hasE&&rr1>0){o.p0=1/(1+rr1);o.pbe=(1+(s.cr||0))/(1+rr1)}
+  o.ev=evid(c,o.pbe,now);add('Bukti jurnal',o.ev.pts,5,o.ev.txt);
+  if(hasE&&!inZ&&s.dist!=null){const sg=sigC(r);if(sg>0){o.pt=2*(1-Phi(s.dist/(sg*Math.sqrt(8))));o.eta=Math.pow(s.dist/(.6745*sg),2)*(TFMS[$('#scStyle').value]||36e5)}}
+  else if(inZ)o.pt=1;
+  if(!tok)o.sc=Math.min(o.sc,55);o.sc=Math.round(Math.min(100,o.sc));
+  if(!open){o.st='TUTUP';o.why='pasar tutup'}
+  else if(!pk){o.st='PANTAU';o.why=ge.why||'belum memenuhi kriteria Entry Guide'}
+  else if(pk.cat==='AKTIF'){if(o.w<45){o.st='TUNGGU SESI';o.why='setup valid di zona, tetapi sesi lesu (bobot '+o.w+')'}else if(conf&&o.sc>=65){o.st='SIAP MASUK';o.why='zona + konfirmasi + sesi aktif'}else{o.st='DI ZONA · TUNGGU KONFIRMASI';o.why='belum ada candle reaksi/CHoCH'}}
+  else{if(o.w<45){o.st='TUNGGU SESI';o.why='zona valid tetapi sesi lesu'}else if(s.dist!=null&&s.dist<=2.5){o.st='SIAP SEBENTAR LAGI';o.why='harga '+s.dist.toFixed(1)+' ATR dari zona'}else{o.st='PANTAU';o.why='zona masih jauh'}}
+ }catch(e){o.why='error: '+(e&&e.message)}
+ return o}
+const RK={'SIAP MASUK':0,'DI ZONA · TUNGGU KONFIRMASI':1,'SIAP SEBENTAR LAGI':2,'TUNGGU SESI':3,'PANTAU':4,'TUTUP':5},
+ CC={'SIAP MASUK':'up','DI ZONA · TUNGGU KONFIRMASI':'warn','SIAP SEBENTAR LAGI':'warn','TUNGGU SESI':'','PANTAU':'','TUTUP':'dn'};
+const rows=()=>(S.scan||[]).filter(r=>!r.err&&r.sg&&r.A).map(kes).sort((a,b)=>RK[a.st]-RK[b.st]||b.sc-a.sc);
+const pc=x=>x==null?'–':Math.round(x*100)+'%',dur=ms=>ms<9e5?'<15 mnt':ms<36e5?Math.round(ms/6e4)+' mnt':ms<864e5?(ms/36e5).toFixed(1)+' jam':Math.round(ms/864e5)+' hari';
+function proTxt(){const o={};try{document.querySelectorAll('.vd').forEach(e=>{const t=((e.firstChild&&e.firstChild.textContent)||'').trim();if(/^PRO SCALPING ·/.test(t))o.sc=t;else if(/^PRO SWING ·/.test(t))o.sw=t})}catch(e){}return o}
+function method(o){const r=o.r,s=r.sg,f=v=>fmt(v,o.sym),d=o.dir,nm=d>0?'BUY':'SELL',hasE=s.entry!=null&&s.dir;let h='';
+ const chk=(s.chk||[]).map(x=>`<span class="${x.ok?'up':'dn'}" title="${esc(x.txt||'')}">${x.ok?'✓':'✗'} ${esc(x.k)}</span>`).join(' · ');
+ h+='<div class="ckh">METODE ENTRY · '+esc(o.sym)+' '+(d?nm:'')+'</div><div class="hint"><b>Urutan wajib:</b> ① Bias D1/4H/HTF searah → ② Zona OB/FVG di diskon (BUY) atau premium (SELL) → ③ Sweep likuiditas → ④ CHoCH/BOS nyata → ⑤ Candle reaksi menutup keluar zona (atau CHoCH 5m/1m) → ⑥ Entry di retest, SL di balik zona/sweep, TP1 di likuiditas terdekat. Masuk di jendela sesi aktif.</div>';
+ if(chk)h+='<div class="hint">Status gate sekarang: '+chk+'</div>';
+ if(hasE){const risk=Math.abs(s.entry-s.sl);h+=`<div class="kv"><div>Entry (limit di retest)</div><div>${f(s.entry)}</div><div>Stop loss</div><div>${f(s.sl)}</div><div>TP1 · TP2</div><div>${f(s.tp1)}${s.tp2!=null?' · '+f(s.tp2):''}</div><div>R:R ke TP1</div><div>${o.rr?o.rr.toFixed(1)+'R':'–'}${s.cr!=null?' · biaya '+(s.cr*100).toFixed(0)+'% dari risiko':''}</div></div>`}
+ const tip={'SIAP MASUK':`Eksekusi: ${nm} limit/market di ${hasE?f(s.entry):'zona'}, SL ${hasE?f(s.sl):'–'}. Tutup 50% di TP1, geser SL ke entry, sisanya ke TP2. Batal bila candle ${nm==='BUY'?'menutup di bawah':'menutup di atas'} SL.`,
+ 'DI ZONA · TUNGGU KONFIRMASI':'Jangan entry dulu. Tunggu candle reaksi menutup KELUAR zona, atau CHoCH di 5m/1m (cocokkan dengan Pro Scalping). Entry di retest pertama setelah itu.',
+ 'SIAP SEBENTAR LAGI':`Pasang alert/limit di zona ${hasE?f(s.entry):''}. ${o.pt!=null?'Peluang sentuh dalam 8 candle ≈ '+pc(o.pt)+(o.eta?', median ≈ '+dur(o.eta):'')+'. ':''}Masuk hanya bila sweep + CHoCH muncul saat harga berada di zona.`,
+ 'TUNGGU SESI':'Setup valid tetapi likuiditas sesi rendah (fake move lebih sering). Tunggu jendela: '+winTxt(o.win)+'.',
+ 'PANTAU':'Belum ada setup yang lolos: '+o.why+'. Biarkan scanner bekerja.','TUTUP':'Pasar tutup. Rencanakan untuk pembukaan berikutnya.'}[o.st]||'';
+ h+='<div class="vd '+CC[o.st]+'">'+esc(o.st)+'<small>'+esc(tip)+'</small></div>';
+ const P=(o.sym===S.sym)?proTxt():{},mk=t=>t?(/ENTRY|ARMED/.test(t)?'<span class="up">✓ searah/siap</span>':'<span class="warn">– belum siap</span>'):'<span class="warn">buka chart simbol ini agar terbaca</span>';
+ h+=`<div class="kv"><div>Pro Scalping (pemicu waktu 1m–5m)</div><div>${P.sc?esc(P.sc.replace('PRO SCALPING · ',''))+' · ':''}${mk(P.sc)}</div><div>Pro Swing (arah & zona 15m–1D)</div><div>${P.sw?esc(P.sw.replace('PRO SWING · ',''))+' · ':''}${mk(P.sw)}</div></div>`;
+ h+=`<div class="row" style="gap:6px;margin:6px 0"><button type="button" data-r50="chart:${esc(o.sym)}">📈 Buka chart (zona, entry, SL, TP tergambar)</button><button type="button" data-r50="scalp:${esc(o.sym)}">📋 Pro Scalping</button><button type="button" data-r50="swing:${esc(o.sym)}">📋 Pro Swing</button></div>`;
+ return h}
+function bars(sym){const n=new Date(),ref=new Date(n);while(ref.getUTCDay()===0||ref.getUTCDay()===6)ref.setUTCDate(ref.getUTCDate()+1);
+ const wibNow=(n.getUTCHours()+7)%24;let h='<div style="display:flex;align-items:flex-end;gap:2px;height:60px">',lb='<div style="display:flex;gap:2px;font-size:10px;color:var(--mut)">';
+ for(let i=0;i<24;i++){const u=(i-7+24)%24,v=rawW(sym,Date.UTC(ref.getUTCFullYear(),ref.getUTCMonth(),ref.getUTCDate(),u,30)),col=v>=70?'var(--up)':v>=45?'var(--warn)':'var(--line)';
+  h+=`<div title="${String(i).padStart(2,'0')}:00 WIB · bobot ${Math.round(v)}" style="flex:1;height:${Math.max(3,v*.58)}px;background:${col};${i===wibNow?'outline:2px solid #fff;':''}"></div>`;lb+=`<div style="flex:1;text-align:center">${i%3===0?String(i).padStart(2,'0'):''}</div>`}
+ return h+'</div>'+lb+'</div>'}
+function universe(){const s=new Set();try{Object.keys(PRE).forEach(k=>{if(k!==ALLK)PRE[k].split(',').forEach(x=>{x=x.trim().toUpperCase();if(x)s.add(x)})})}catch(e){}return[...s]}
+async function probe(){if(R.busy)return;if(S.scanBusy){R.msg='scan sedang berjalan, coba lagi sebentar';draw();return}
+ R.busy=true;const tf=$('#scStyle').value,syms=universe(),tot=syms.length;let n=0;
+ await scPool(syms,4,async sym=>{try{const d=await Promise.race([scTd(sym,tf),new Promise((_,j)=>setTimeout(()=>j(new Error('timeout 15 dtk')),15000))]);
+   R.av[sym]={ok:!!(d&&d.length>=30),t:Date.now(),src:String((d&&d.src)||'').slice(0,40),n:d?d.length:0,stale:!!(d&&d.stale)}}
+  catch(e){R.av[sym]={ok:false,t:Date.now(),why:String((e&&e.message)||e).slice(0,80)}}
+  n++;R.msg='Cek feed '+n+'/'+tot+'…';draw()});
+ store('r50av',JSON.stringify(R.av));R.busy=false;R.msg='Cek feed selesai '+new Date().toLocaleTimeString();draw()}
+const EXOK=s=>{try{return EXEC_OK(s)}catch(e){return true}};
+function loadCat(name,go){let l=(PRE[name]||'').split(',').map(x=>x.trim().toUpperCase()).filter(Boolean);const ok=l.filter(x=>R.av[x]&&R.av[x].ok);if(ok.length)l=ok;
+ $('#wl').value=l.join(', ');store('wl',$('#wl').value);const e=$('#scExec');if(e){e.checked=l.every(EXOK);store('o_scExec',e.checked?'1':'0')}
+ $('#wl').dispatchEvent(new Event('change',{bubbles:true}));R.msg='Scanner diisi '+l.length+' ticker ('+(ok.length?'hanya yang feed-nya tersedia':'belum dicek: semua dimuat')+')';if(go)try{$('#scan').click()}catch(x){__elog(x)}draw()}
+function draw(){const host=document.getElementById('r50');if(!host)return;if(document.hidden&&!R.busy)return;{const ae=document.activeElement;if(ae&&ae.tagName==='SELECT'&&host.contains(ae))return}
+ try{const L=rows(),all=store('r50all')==='1',vis=all?L:L.filter(o=>o.st!=='PANTAU'&&o.st!=='TUTUP'),sel=L.find(o=>o.sym===R.sel)||L.find(o=>o.sym===S.sym)||L[0];
+  const cats=Object.keys(PRE).filter(k=>k!==ALLK).map(k=>{const l=PRE[k].split(',').map(x=>x.trim().toUpperCase()),ok=l.filter(x=>R.av[x]&&R.av[x].ok).length,seen=l.filter(x=>R.av[x]).length;return{k,t:l.length,ok,seen}});
+  let h='<div class="ckh">PLAYBOOK STATISTIK · KESIAPAN ENTRY <small style="font-weight:400">(Entry Guide + sesi/hari + baseline statistik + jurnal forward test, waktu WIB)</small></div>';
+  h+=`<div class="row" style="gap:6px;align-items:center;margin:4px 0"><button type="button" data-r50="probe" ${R.busy?'disabled':''}>🔎 Cek ketersediaan ticker (feed)</button><select id="r50cat" style="max-width:280px">${cats.map(c=>`<option value="${esc(c.k)}" ${c.k===R.cat?'selected':''}>${esc(c.k.slice(0,46))} · ${c.seen?c.ok+'/'+c.t+' tersedia':'belum dicek'}</option>`).join('')}</select><button type="button" data-r50="load">Muat ke scanner</button><button type="button" data-r50="loadgo">Muat &amp; Scan</button><label class="chk"><input type="checkbox" id="r50al" ${store('r50al')!=='0'?'checked':''}> Alert timing</label><label class="chk"><input type="checkbox" id="r50all" ${all?'checked':''}> tampilkan PANTAU</label><span class="badge">${esc(R.msg||'')}</span></div>`;
+  if(!vis.length)h+='<div class="hint">Belum ada ticker siap/dekat zona di hasil scan. Jalankan Scan, atau muat kategori lain. Scanner terus dipantau otomatis tiap 4 detik.</div>';
+  else{h+='<div style="overflow-x:auto"><table><thead><tr><th>Ticker</th><th>Status</th><th>Skor</th><th>Sesi (WIB)</th><th>Sentuh zona 8 candle</th><th>Peluang TP1: acak vs impas</th><th>Bukti jurnal</th></tr></thead><tbody>';
+   vis.slice(0,14).forEach(o=>{const s=o.r.sg;h+=`<tr data-r50="sel:${esc(o.sym)}" style="cursor:pointer${sel&&sel.sym===o.sym?';background:rgba(91,140,255,.12)':''}"><td><b>${esc(o.sym)}</b> <span class="${o.dir>0?'up':'dn'}">${o.dir>0?'▲ BUY':o.dir<0?'▼ SELL':''}</span></td><td class="${CC[o.st]}">${esc(o.st)}<br><small>${esc(o.why)}</small></td><td>${o.sc}</td><td>bobot ${o.w}<br><small>${esc(winTxt(o.win))}</small></td><td>${o.pt==null?'–':pc(o.pt)}${o.eta?'<br><small>median '+dur(o.eta)+'</small>':''}</td><td>${o.p0!=null?pc(o.p0)+' vs '+pc(o.pbe):'–'}</td><td><small>${esc(o.ev?o.ev.txt:'–')}${o.ev&&o.ev.sn_n>=8?'<br>sesi '+o.ev.sn+': win '+pc(o.ev.ss.p)+' (n='+o.ev.sn_n+')':''}</small></td></tr>`});
+   h+='</tbody></table></div>'}
+  const un=Object.keys(R.av).filter(k=>R.av[k].ok&&!(S.scan||[]).some(r=>r.sym===k&&!r.err));
+  if(un.length)h+='<div class="hint">Tersedia di feed tetapi belum di-scan: '+un.slice(0,14).map(k=>`<button type="button" data-r50="one:${esc(k)}" style="padding:1px 6px;font-size:11px">${esc(k)}</button>`).join(' ')+(un.length>14?' …':'')+'</div>';
+  if(sel){h+='<div style="margin-top:8px">'+method(sel)+'</div>';
+   h+='<div class="ckh">PROFIL AKTIVITAS 24 JAM (WIB) · '+esc(sel.sym)+' · hijau = jendela kuat, putih = sekarang</div>'+bars(sel.sym)+`<div class="hint">Jendela berikutnya: <b>${esc(winTxt(sel.win))}</b> · skor kesiapan ${sel.sc}/100: ${sel.comp.map(c=>esc(c.k)+' '+c.v+'/'+c.m+' ('+esc(c.t)+')').join(' · ')}</div>`}
+  h+=`<details><summary style="cursor:pointer;color:var(--mut);font-size:12px">Dasar statistik yang dipakai</summary><div class="hint"><b>Profil jam/hari:</b> prior umum (London + overlap NY terkuat untuk FX/emas, 13–16 UTC untuk kripto, jam buka dan penutupan NY untuk saham; Senin/Jumat lebih lesu), dicampur hingga 60% dengan profil range per jam dari candle yang sudah dimuat. Prior itu pola umum yang diamati banyak pasar, bukan data broker Anda. <b>Peluang acak TP1:</b> pada random walk, peluang menyentuh +RR sebelum −1R = 1/(1+RR) (gambler's ruin); win% impas = (1+biaya)/(1+RR). <b>Sentuh zona:</b> prinsip refleksi, P(sentuh dalam N candle) = 2(1−Φ(d/(σ√N))), σ dari 60 candle terakhir. <b>Bukti jurnal:</b> win rate forward test aplikasi per kelas aset dan sesi, batas Wilson 95%; baru dianggap edge bila batas bawah melewati impas dan n ≥ 30. Semua ini alat bantu disiplin, bukan jaminan.</div></details>`;
+  host.innerHTML=h;const c=document.getElementById('r50cat');if(c)c.onchange=()=>{R.cat=c.value}}
+ catch(e){host.innerHTML='<div class="hint warn">Playbook error: '+esc(e&&e.message)+'</div>';__elog(e)}}
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-r50]');if(!t||!t.closest('#r50'))return;const[a,v]=String(t.dataset.r50).split(':');
+ if(a==='sel'){R.sel=v;draw()}else if(a==='probe')probe();else if(a==='load'||a==='loadgo'){const c=document.getElementById('r50cat');R.cat=c?c.value:R.cat;if(R.cat)loadCat(R.cat,a==='loadgo')}
+ else if(a==='one'){$('#wl').value=v;store('wl',v);try{$('#scan').click()}catch(x){__elog(x)}}
+ else if(a==='chart'||a==='scalp'||a==='swing'){try{chartTo(v,$('#scStyle').value,'scanner')}catch(x){__elog(x)}try{setTab('chart')}catch(x){}if(a!=='chart')setTimeout(()=>{const b=document.getElementById(a==='scalp'?'proBtnS':'proBtnW');if(b)b.click()},700)}});
+document.addEventListener('change',e=>{if(e.target.id==='r50al')store('r50al',e.target.checked?'1':'0');if(e.target.id==='r50all'){store('r50all',e.target.checked?'1':'0');draw()}});
+/* ---- alert timing: hanya pada perubahan status, wakil kelompok korelasi, dedupe 6 jam, maks 12/hari ---- */
+function persist(){const n=Date.now();Object.keys(R.sent).forEach(k=>{if(n-R.sent[k]>864e5)delete R.sent[k]});store('r50sent',JSON.stringify(R.sent))}
+function alertTick(){try{const ck=$('#alerts');if(!ck||!ck.checked||store('r50al')==='0')return;const L=rows(),now=Date.now(),day=new Date().toISOString().slice(0,10);
+ let dc=lsg('r50day',{});if(dc.d!==day)dc={d:day,n:0};let gv=null;try{gv=govState()}catch(e){}
+ const best={};L.forEach(o=>{if(o.st==='SIAP MASUK'||o.st==='SIAP SEBENTAR LAGI'){const k=gdCluster(o.sym,o.dir),b=best[k];if(!b||o.sc>b.sc)best[k]=o}});
+ const alts=ex=>L.filter(o=>(o.st==='SIAP MASUK'||o.st==='SIAP SEBENTAR LAGI')&&o!==ex&&best[gdCluster(o.sym,o.dir)]===o).slice(0,3).map(o=>o.sym+' '+(o.dir>0?'▲':'▼')+' '+o.sc).join(', ');
+ L.forEach(o=>{const key=o.sym+'|'+o.dir,prev=R.ks[key];R.ks[key]=o.st;if(o.st===prev)return;
+  if(o.st!=='SIAP MASUK'&&o.st!=='SIAP SEBENTAR LAGI')return;if(best[gdCluster(o.sym,o.dir)]!==o)return;
+  const ready=o.st==='SIAP MASUK';if(o.sc<(ready?65:55))return;const sk=key+'|'+o.st;if(R.sent[sk]&&now-R.sent[sk]<6*36e5)return;if(dc.n>=12&&!ready)return;
+  R.sent[sk]=now;dc.n++;const s=o.r.sg,f=v=>fmt(v,o.sym),paused=ready&&gv&&gv.paused,a=alts(o);
+  const msg=(ready?'TIMING SIAP MASUK ':'TIMING SIAP SEBENTAR LAGI ')+o.sym+' '+(o.dir>0?'BUY':'SELL')+' · skor '+o.sc+' · '+(s.entry!=null?'zona '+f(s.entry)+' SL '+f(s.sl)+' TP1 '+f(s.tp1)+' · ':'')+(ready?'konfirmasi ada, sesi aktif (bobot '+o.w+')':(o.pt!=null?'peluang sentuh 8 candle '+pc(o.pt)+(o.eta?', median '+dur(o.eta):'')+' · ':'')+'jendela '+winTxt(o.win))+(paused?' · GOVERNOR MENAHAN: paper only':'')+'. Cek Pro Scalping/Pro Swing sebelum eksekusi.'+(a?' Alternatif: '+a+'.':'');
+  alarm(msg,ready&&!paused&&o.r.sg.verified?'ENTRY':'PRE')});
+ const wl={};L.forEach(o=>{if(o.st==='TUNGGU SESI'&&o.win&&!o.win.now&&o.win.start-now>0&&o.win.start-now<=15*6e4){const k='W|'+day+'|'+Math.round(o.win.start/36e5);(wl[k]=wl[k]||[]).push(o)}});
+ Object.keys(wl).forEach(k=>{if(R.sent[k])return;R.sent[k]=now;const l=wl[k].sort((a,b)=>b.sc-a.sc).slice(0,4);alarm('TIMING jendela sesi aktif mulai '+WIB(l[0].win.start)+' WIB (≤15 mnt lagi). Kandidat yang setup-nya sudah valid: '+l.map(o=>o.sym+' '+(o.dir>0?'▲':'▼')+' skor '+o.sc).join(', ')+'.','PRE')});
+ store('r50day',JSON.stringify(dc));persist()}catch(e){__elog(e)}}
+const sc=document.getElementById('gpOut');if(sc&&!document.getElementById('r50'))sc.insertAdjacentHTML('afterend','<div id="r50" class="card" style="margin:8px 0;padding:8px"></div>');
+R.cat=Object.keys(PRE).filter(k=>k!==ALLK)[0];
+draw();setInterval(draw,4000);setInterval(alertTick,20000);setTimeout(alertTick,6000);
+window.__R50={kes,rows,wAt,nextWin,probe,R};
+}catch(e){try{__elog(e)}catch(_){}}})();
+</script>
+
 </body>
 </html>
