@@ -450,6 +450,7 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
       <label class="chk">Rows <input id="vpr" type="number" value="130" min="10" max="300"></label>
       <label class="chk"><input type="checkbox" id="lyCRT" checked> CRT range</label>
       <label class="chk"><input type="checkbox" id="lyBB" checked> Bollinger</label>
+      <label class="chk"><input type="checkbox" id="lyPA" checked> Pola candle</label>
       <label class="chk"><input type="checkbox" id="lyMTF" checked> 3-Step MTF (Final Target · OB · Entry)</label>
       <label class="chk"><input type="checkbox" id="lyMit"> Mitigated</label>
       <span style="margin-left:auto;color:var(--mut)">Pinch (spread sideways = time, vertical = price) · Drag = pan · Double-tap = reset · ⛶ full screen · 🖨 print/PDF · 💾 PNG</span>
@@ -1679,6 +1680,51 @@ function resize(){
   cv.width=r.width*dpr;cv.height=r.height*dpr;cv.style.width=r.width+'px';cv.style.height=r.height+'px';W=r.width;Hh=r.height;draw();
 }
 window.addEventListener('resize',resize);
+/* ===== r54 · POLA CANDLE (metode dari video Pola_Candle): Tweezer Bottom/Top, Bullish/Bearish Harami, Morning Star (+ cermin Evening Star) =====
+   Dibaca hanya dari candle tertutup. Konteks tren sebelumnya wajib; kualitas 0-4 dari: searah HTF, searah SMC, menyentuh OB searah, setelah sweep searah. */
+const PA_N={TB:'Tweezer Bottom',TT:'Tweezer Top',BH:'Bullish Harami',SH:'Bearish Harami',MS:'Morning Star',ES:'Evening Star'};
+function paScan(c,A,cx,last){
+  const out=[],L=c.length;if(L<12||!A||!A.atr)return out;
+  const mx=last==null?L-1:last,from=Math.max(6,L-160);
+  const bd=k=>Math.abs(k.c-k.o),bu=k=>k.c>k.o,be=k=>k.c<k.o,tp=k=>Math.max(k.o,k.c),bt=k=>Math.min(k.o,k.c);
+  for(let i=from;i<=mx;i++){
+    const a=A.atr[i];if(!(a>0))continue;
+    const k2=c[i],k1=c[i-1],k0=c[i-2],tol=.12*a;
+    const dn=s=>s>=5&&c[s-1].c<c[s-5].c-a,upT=s=>s>=5&&c[s-1].c>c[s-5].c+a;
+    const add=(code,dir,s,ext,ex)=>out.push(Object.assign({code,n:PA_N[code],dir,s,i,ext},ex||{}));
+    if(be(k1)&&bu(k2)&&bd(k1)>=.3*a&&bd(k2)>=.3*a&&Math.abs(k1.l-k2.l)<=tol&&dn(i-1))add('TB',1,i-1,Math.min(k1.l,k2.l),{lvl:Math.min(k1.l,k2.l)});
+    if(bu(k1)&&be(k2)&&bd(k1)>=.3*a&&bd(k2)>=.3*a&&Math.abs(k1.h-k2.h)<=tol&&upT(i-1))add('TT',-1,i-1,Math.max(k1.h,k2.h),{lvl:Math.max(k1.h,k2.h)});
+    if(be(k1)&&bd(k1)>=.8*a&&bu(k2)&&bd(k2)>0&&bd(k2)<=.6*bd(k1)&&bt(k2)>=bt(k1)&&tp(k2)<=tp(k1)&&dn(i-1))add('BH',1,i-1,Math.min(k1.l,k2.l));
+    if(bu(k1)&&bd(k1)>=.8*a&&be(k2)&&bd(k2)>0&&bd(k2)<=.6*bd(k1)&&bt(k2)>=bt(k1)&&tp(k2)<=tp(k1)&&upT(i-1))add('SH',-1,i-1,Math.max(k1.h,k2.h));
+    if(i>=2){
+      if(be(k0)&&bd(k0)>=.8*a&&bd(k1)<=.3*bd(k0)&&tp(k1)<=k0.c+.25*a&&bu(k2)&&k2.c>(k0.o+k0.c)/2&&bd(k2)>=.5*bd(k0)&&dn(i-2))add('MS',1,i-2,Math.min(k0.l,k1.l,k2.l),{mid:(k0.o+k0.c)/2});
+      if(bu(k0)&&bd(k0)>=.8*a&&bd(k1)<=.3*bd(k0)&&bt(k1)>=k0.c-.25*a&&be(k2)&&k2.c<(k0.o+k0.c)/2&&bd(k2)>=.5*bd(k0)&&upT(i-2))add('ES',-1,i-2,Math.max(k0.h,k1.h,k2.h),{mid:(k0.o+k0.c)/2});
+    }
+  }
+  out.forEach(p=>{
+    if(cx&&p.i>=L-4){const sg=cx.sg,seg=c.slice(p.s,p.i+1),hi=Math.max(...seg.map(k=>k.h)),lo=Math.min(...seg.map(k=>k.l));
+      const q={htf:cx.htf!=null&&cx.htf===p.dir,smc:!!(sg&&sg.dir===p.dir),
+        ob:!!(sg&&sg.dir===p.dir&&sg.ob&&isFinite(sg.ob.top)&&isFinite(sg.ob.bot)&&lo<=sg.ob.top&&hi>=sg.ob.bot),
+        sw:!!(sg&&sg.sweep&&sg.sweep.dir===p.dir&&sg.sweep.idx<=p.i&&p.i-sg.sweep.idx<=8)};
+      p.qq=q;p.q=(q.htf?1:0)+(q.smc?1:0)+(q.ob?1:0)+(q.sw?1:0);p.g=p.q>=3?'KUAT':p.q===2?'SEDANG':'LEMAH'}
+    const a=A.atr[p.i],e=c[p.i].c,sl=p.ext-p.dir*.25*a,r=Math.abs(e-sl);
+    if(r>=.3*a&&r<=2.5*a)p.P={entry:e,sl,tp1:e+p.dir*2*r,tp2:e+p.dir*3*r,r};
+  });
+  return out}
+function paRender(c,A){
+  let el=document.getElementById('paCard');
+  if(!el){const a=document.getElementById('structCard');if(!a)return;a.insertAdjacentHTML('afterend','<div id="paCard"></div>');el=document.getElementById('paCard')}
+  if(typeof dk!=='function')return;
+  const L=c.length,pl=paScan(c,A,{sg:S.sig,htf:S.htfTrend}).filter(p=>p.i>=L-6).reverse(),
+    key=S.sym+'|'+$('#tf').value+'|'+L+'|'+c[L-1].c+'|'+pl.map(p=>p.code+p.i+(p.q==null?'':p.q)).join();
+  if(el.dataset.k===key)return;el.dataset.k=key;
+  const f=v=>fmt0(v,S.sym),fo=p=>!!c.lv&&p.i===L-1,ck=(v,t)=>`<span class="${v?'up':'dn'}">${v?'✓':'✗'} ${t}</span>`;
+  const sum=pl.length?(()=>{const p=pl[0],ag=L-1-p.i;return`🕯 Pola candle: <b class="${p.dir>0?'up':'dn'}">${p.n} ${p.dir>0?'▲ BUY':'▼ SELL'}</b> · ${p.g||'–'}${p.q!=null?' ('+p.q+'/4)':''} · ${ag===0?'candle terakhir':ag+' candle lalu'}${fo(p)?' (belum tutup)':''}`})():'🕯 Pola candle: tidak ada pola di 6 candle terakhir';
+  const body=pl.slice(0,4).map(p=>`<div class="hint"><b class="${p.dir>0?'up':'dn'}">${p.n} ${p.dir>0?'▲':'▼'}</b> · ${fo(p)?'masih terbentuk, tunggu candle tutup':'terkonfirmasi (candle tutup)'}<br>`+
+    `${ck(true,'tren sebelumnya '+(p.dir>0?'turun':'naik'))}`+(p.qq?` · ${ck(p.qq.htf,'searah HTF')} · ${ck(p.qq.smc,'searah SMC')} · ${ck(p.qq.ob,'di OB searah')} · ${ck(p.qq.sw,'setelah sweep')}`:' · konteks SMC hanya dinilai untuk 4 candle terakhir')+
+    (p.P?`<br>Rencana draft: entry ${f(p.P.entry)} · SL ${f(p.P.sl)} · TP1 ${f(p.P.tp1)} (2R) · TP2 ${f(p.P.tp2)} (3R)`:'<br>Rencana: stop terlalu jauh/dekat untuk ATR, tidak dibuat')+`</div>`).join('');
+  const rules=`<div class="hint"><b>Tweezer Bottom</b>: setelah tren turun, candle merah lalu hijau dengan low sama (equal lows). <b>Tweezer Top</b>: setelah tren naik, hijau lalu merah dengan high sama (equal highs). <b>Bullish Harami</b>: setelah turun, candle merah besar lalu hijau kecil yang body-nya di dalam body candle pertama. <b>Bearish Harami</b>: kebalikannya setelah tren naik. <b>Morning Star</b>: setelah turun, merah besar, doji/body kecil, lalu hijau besar yang menutup di atas titik tengah candle pertama. <b>Evening Star</b> (cermin, tambahan): kebalikannya setelah tren naik.<br>Ambang: equal ≤0,12 ATR · candle besar ≥0,8 ATR · tren sebelumnya ≥1 ATR dalam 4 candle · kualitas 0-4 = searah HTF + searah SMC + menyentuh OB searah + setelah sweep (KUAT ≥3, SEDANG 2).</div><div class="hint warn">Pola candle sendirian belum terbukti memberi edge. Sinyal PA berkualitas SEDANG ke atas ikut alert dan otomatis masuk Jurnal Alert (jenis PA) agar diuji bersama SMC dan CRT.</div>`;
+  el.innerHTML=dk('pa',sum,(body||'<div class="hint">Tidak ada pola baru.</div>')+dk('paR','ℹ Definisi pola dan ambang',rules))}
 function draw(){const fmt=(p,s)=>fmt0(p,s||S.sym);
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#0b0f17';ctx.fillRect(0,0,W,Hh);try{delete ctx.fillText}catch(e){__elog(e)}
   const c=S.candles,A=S.A;if(!c.length||!A){if(S.noData)paintNoData();return}
@@ -1815,7 +1861,18 @@ function draw(){const fmt=(p,s)=>fmt0(p,s||S.sym);
     if(SW.ez)band(SW.ez.top,SW.ez.bot,'#66bb6a','SWING · '+SW.P.ezT+' entry zone (OTE)');
     if(SW.plan)[[SW.ok?'SWING ENTRY ✓':'SWING PLAN (not valid yet)',SW.plan.entry,'#ffffff'],['SL',SW.plan.sl,'#ef5350'],['TP1',SW.plan.tp1,'#26a69a'],['TP2',SW.plan.tp2,'#26a69a']].forEach(([nm,p,col])=>{if(p==null)return;ctx.strokeStyle=col;ctx.setLineDash([8,4]);ctx.beginPath();ctx.moveTo(ml,Y(p));ctx.lineTo(R,Y(p));ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=col;ctx.textAlign='right';ctx.fillText(nm+' '+fmt(p,S.sym),R-4,Y(p)-6);tags.push([p,col])});
   }
+  if(chk('#lyPA')){try{
+    const pl=paScan(c,A,{sg:S.sig,htf:S.htfTrend}).filter(p=>p.i>=start&&p.s<end).slice(-12),fm=!!c.lv;
+    ctx.save();pl.forEach(p=>{
+      const col=p.dir>0?'#26a69a':'#ef5350',rec=p.q!=null,fo=fm&&p.i===c.length-1,seg=c.slice(p.s,p.i+1),hi=Math.max(...seg.map(k=>k.h)),lo=Math.min(...seg.map(k=>k.l)),x0=X(p.s)-bw*.5,x1=X(p.i)+bw*.5;
+      ctx.globalAlpha=rec?1:.5;ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.setLineDash(fo?[2,3]:[]);ctx.strokeRect(x0,Y(hi)-3,x1-x0,Y(lo)-Y(hi)+6);
+      const ln=v=>{ctx.strokeStyle='#f5b942';ctx.lineWidth=1;ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(x0,Y(v));ctx.lineTo(Math.min(R,x1+bw*4),Y(v));ctx.stroke()};
+      if(p.lvl!=null)ln(p.lvl);if(p.mid!=null)ln(p.mid);
+      ctx.setLineDash([]);ctx.fillStyle=col;ctx.textAlign='center';ctx.font='bold 10px system-ui,sans-serif';
+      ctx.fillText((p.dir>0?'▲ ':'▼ ')+p.n+(p.g?' · '+p.g:'')+(fo?' …':''),Math.min(R-50,Math.max(ml+50,(x0+x1)/2)),p.dir>0?Y(lo)+17:Y(hi)-14)});
+    ctx.restore()}catch(e){__elog(e)}}
   ctx.restore();delete ctx.fillText;
+  try{paRender(c,A)}catch(e){__elog(e)}
   const lk=c[c.length-1],lc=lk.c;tags.push([lc,lc>=lk.o?'#26a69a':'#ef5350']);
   ctx.strokeStyle='rgba(214,222,235,.35)';ctx.setLineDash([2,3]);ctx.beginPath();ctx.moveTo(ml,Y(lc));ctx.lineTo(R,Y(lc));ctx.stroke();ctx.setLineDash([]);
   tags.forEach(([p,col])=>{if(Y(p)<mt||Y(p)>mt+ph)return;ctx.fillStyle=col;ctx.fillRect(R,Y(p)-8,mr-2,16);ctx.fillStyle='#fff';ctx.textAlign='left';ctx.fillText(fmt(p),R+5,Y(p))});
@@ -2873,12 +2930,15 @@ async function tfRun(){
           const risk=Math.abs(px-K.ext)+.25*a,rr=Math.abs(K.mid-px)/risk;
           if(rr>=1.2&&INFO(sym,px).spr*1.2/risk<=.15)hit.push({kind:'CRT',dir:K.dir,P:{entry:px,sl:K.ext-K.dir*.25*a,tp1:K.mid,tp2:K.tgt},key:`${sym}|${tf}|CRT|${K.dir}|${K.hi}|${K.lo}`,
             txt:`${nm} ${tf} ${K.dir>0?'BUY':'SELL'} early entry, CRT. ${K.dir>0?'Low':'High'} swept, range ${f(K.lo)} to ${f(K.hi)} reclaimed. SL beyond ${f(K.ext)}, TP1 ${f(K.mid)}, TP2 ${f(K.tgt)} (${rr.toFixed(1)}R to TP1). Confirm with a lower timeframe CHoCH.`})}
+        try{const pk=paScan(d,A,{sg,htf:ht},L-1).filter(p=>p.i===L-1&&p.P&&p.q>=2);
+          pk.forEach(p=>{if(INFO(sym,px).spr*1.2/p.P.r>.15)return;hit.push({kind:'PA',dir:p.dir,P:{entry:p.P.entry,sl:p.P.sl,tp1:p.P.tp1,tp2:p.P.tp2},key:`${sym}|${tf}|PA|${p.code}|${d[p.i].t}`,
+            txt:`${nm} ${tf} ${p.dir>0?'BUY':'SELL'} pola candle ${p.n} (${p.g}). Entry ${f(p.P.entry)}, SL ${f(p.P.sl)}, TP1 ${f(p.P.tp1)}, TP2 ${f(p.P.tp2)}. Candle konfirmasi sudah tutup.`})})}catch(e){__elog(e)}
         {const ct=$('#adCt')&&$('#adCt').checked,dom=tfProDom(sym),blk=[];
           for(let i=hit.length-1;i>=0;i--){const h=hit[i],g=dom!==null?(dom===h.dir?'ok':dom===0?'netral':'lawan'):((A.trend===h.dir&&ht===h.dir)?'ok':'lawan');
             if(g!=='ok'&&!ct){ajLog(sym,tf,h,'lawan',px);blk.push((h.dir>0?'BUY ':'SELL ')+h.kind);hit.splice(i,1)}}
           if(blk.length&&!hit.length){st='watch only · '+blk.join(', ')+' tidak searah '+(dom!==null?'Pro Scalping ('+(dom>0?'▲':dom<0?'▼':'≈ netral')+')':'tren '+tf+'/'+(HTF[tf]||'TF atas'));cls='warn'}}
         {const bl=+$('#bal').value||0;if(hit.length&&bl>0&&bl<=200&&['fx','metal'].includes(INFO(sym).cls)){
-          hit.forEach(x=>{x.m=x.kind==='SMC'?microCalc(sym,sg.entry,sg.sl,sg.tp1):microCalc(sym,px,K.ext,K.mid);if(x.m)x.txt+=` 0.01 lot risks $${x.m.loss.toFixed(2)} (${x.m.pct.toFixed(0)}% of balance).`});
+          hit.forEach(x=>{x.m=x.kind==='PA'?microCalc(sym,x.P.entry,x.P.sl,x.P.tp1):x.kind==='SMC'?microCalc(sym,sg.entry,sg.sl,sg.tp1):microCalc(sym,px,K.ext,K.mid);if(x.m)x.txt+=` 0.01 lot risks $${x.m.loss.toFixed(2)} (${x.m.pct.toFixed(0)}% of balance).`});
           const keep=hit.filter(x=>!x.m||(x.m.pct<=15&&x.m.mlSL>=300));if(!keep.length){st='skipped · too big for $'+bl;cls='warn'}hit.length=0;keep.forEach(x=>hit.push(x))}}
         if(hit.length){st=hit.map(h=>(h.dir>0?'BUY ':'SELL ')+h.kind).join(' + ');cls=hit[0].dir>0?'up':'dn';
           hit.filter(h=>!AD.ts[h.key]).forEach(h=>{AD.ts[h.key]=Date.now();svT();tfAlert(tf,h.dir,h.kind,h.txt);ajLog(sym,tf,h,'ok',px);st+=' · alerted'})}
@@ -2983,7 +3043,7 @@ function crtCard(){const K=S.K,el=$('#crtc');if(!el)return;
   const sell=K.dir<0,ck=S.sig&&S.sig.chk&&S.sig.chk.find(x=>x.k==='CRT sync');
   el.innerHTML=`<div class="kv"><div>CRT TF</div><div>${tfn(K.ms)}${K.pend?' · sweep running':K.live?' · candle forming':' · closed'}</div><div>Bias</div><div class="${sell?'dn':'up'}">${sell?'SELL · high swept':'BUY · low swept'}</div><div>Range C1</div><div>${fmt(K.lo)} – ${fmt(K.hi)}</div><div>50% (TP1)</div><div>${fmt(K.mid)}</div>${K.pend?'':`<div>Target (TP2)</div><div>${fmt(K.tgt)}</div><div>Sweep extreme</div><div>${fmt(K.ext)}</div>`}${ck?`<div>SMC sync</div><div class="${ck.ok?'up':'dn'}">${ck.ok?'aligned':'not aligned'}</div>`:''}</div><div class="hint">${K.pend?'Price broke the range but has not closed back inside: wait for the CRT candle to close.':'CRT gives range + direction on '+tfn(K.ms)+'; entry only after an MSS/CHoCH + order block on '+$('#tf').value+'. SL sits beyond the sweep extreme.'}</div>${crtDisc(K)}`}
 const _rp=renderPanel;renderPanel=function(){_rp();crtCard();mvCard();try{bbCard()}catch(e){__elog(e)}try{lvEnsure()}catch(e){__elog(e)}};
-$('#crt').addEventListener('change',()=>load(false));$('#lyCRT').addEventListener('change',()=>draw());$('#lyBB').addEventListener('change',()=>draw());
+$('#crt').addEventListener('change',()=>load(false));$('#lyCRT').addEventListener('change',()=>draw());$('#lyBB').addEventListener('change',()=>draw());$('#lyPA').addEventListener('change',()=>draw());
 /* seconds candles from live ticks: Binance Futures aggTrade WebSocket (REST seed + 3 s price-poll fallback) */
 const TK={ws:null,bars:[],cur:null,sec:0,sym:'',tm:null};
 function tkAdd(p,ms){const s=TK.sec*1e3,t=Math.floor(ms/s)*s;
