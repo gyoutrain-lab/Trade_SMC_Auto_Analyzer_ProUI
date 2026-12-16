@@ -2212,7 +2212,7 @@ const ALLK='Auto · Semua pasar (campuran: forex, emas/perak, saham US, kripto)'
 $('#pre').innerHTML=[ALLK,...Object.keys(PRE).filter(k=>k!==ALLK)].map(k=>`<option>${k}</option>`).join('');
 if(store('gpv')!=='1'){store('gpv','1');store('pre',ALLK);store('wl',PRE[ALLK])}
 $('#pre').value=PRE[store('pre')]?store('pre'):ALLK;
-$('#pre').addEventListener('change',()=>{$('#wl').value=PRE[$('#pre').value];store('wl',$('#wl').value);store('pre',$('#pre').value)});
+$('#pre').addEventListener('change',()=>{$('#wl').value=PRE[$('#pre').value];store('wl',$('#wl').value);store('pre',$('#pre').value);try{const e=$('#scExec');if(e){const nonFx=$('#wl').value.split(/[\s,]+/).filter(Boolean).some(x=>!EXEC_OK(x.toUpperCase()));e.checked=!nonFx;store('o_scExec',e.checked?'1':'0')}}catch(x){__elog(x)}});
 $('#wl').value=store('wl')||PRE[ALLK];
 $('#wl').addEventListener('change',()=>store('wl',$('#wl').value));
 const pipSz=sym=>{const c=INFO(sym).cls;return c==='fx'?(/JPY$/.test(sym)?.01:.0001):/^XAU/.test(sym)?.1:/^XAG/.test(sym)?.01:null};
@@ -2347,9 +2347,9 @@ function scBind(){const t=$('#tbl');if(!t||t._b)return;t._b=1;
   t.addEventListener('pointerdown',e=>{const r=e.target.closest&&e.target.closest('tr[data-s]');t._pd=r?{s:r.dataset.s,t:Date.now()}:null});
   t.addEventListener('click',e=>{const r=e.target.closest&&e.target.closest('tr[data-s]');let s=r?r.dataset.s:null;if(!s&&t._pd&&Date.now()-t._pd.t<1500)s=t._pd.s;t._pd=null;if(!s)return;chartTo(s,$('#scStyle').value,'scanner')})}
 const EXEC_OK=s=>/^[A-Z]{3}\/[A-Z]{3}$/.test(s)&&!/^(BTC|ETH|SOL|XRP)\//.test(s);
-async function scan0(){S.tkSkip=[];
+async function scan0(){S.tkSkip=[];S.exSkip=[];
   if(!KEY()){$('#prog').textContent='enter API key';return}
-  const st=$('#scStyle').value,n=clamp(+$('#swl').value||5,2,15),list=[...new Set($('#wl').value.split(/[\s,]+/).filter(Boolean).map(s=>s.toUpperCase()).filter(s=>!($('#scExec')&&$('#scExec').checked)||EXEC_OK(s)).filter(s=>{const ok=!(TFMS[st]<6e4)||BN.ok(s);if(!ok)S.tkSkip.push(s);return ok}))],useH=$('#scHtf').checked,D=(S.D=S.D||{});
+  const st=$('#scStyle').value,n=clamp(+$('#swl').value||5,2,15),list=[...new Set($('#wl').value.split(/[\s,]+/).filter(Boolean).map(s=>s.toUpperCase()).filter(s=>{const ex=!!($('#scExec')&&$('#scExec').checked)&&!EXEC_OK(s);if(ex)S.exSkip.push(s);return !ex}).filter(s=>{const ok=!(TFMS[st]<6e4)||BN.ok(s);if(!ok)S.tkSkip.push(s);return ok}))],useH=$('#scHtf').checked,D=(S.D=S.D||{});
   S.scan=[];S.stop=false;
   const t0=Date.now(),total=list.length;let done=0;
   const build=(sym,h)=>{const d=D[sym],A=analyze(d,n);const pv=S.cur;S.cur=sym;try{return{sym,A,h,sg:buildSignal(d,A,h,d.px),am:amd(d,A,vprofile(d,LB[st]))}}finally{S.cur=pv}};
@@ -2366,7 +2366,7 @@ async function scan0(){S.tkSkip=[];
   });
   clearTimeout(scan0._t);scan0._t=0;S.cur=S.sym||null;
   const top=S.scan.filter(r=>!r.err&&r.sg.entry!=null);
-  $('#prog').textContent=S.stop?'stopped':`done in ${Math.round((Date.now()-t0)/1000)}s · ${top.length} setup(s)`+(useH?'':' (no HTF check)')+(S.tkSkip&&S.tkSkip.length?' · '+S.tkSkip.length+' simbol dilewati (TF detik: hanya XAU/XAG/XPT/BTC/ETH)':'');
+  $('#prog').textContent=S.stop?'stopped':`done in ${Math.round((Date.now()-t0)/1000)}s · ${top.length} setup(s)`+(useH?'':' (no HTF check)')+(S.tkSkip&&S.tkSkip.length?' · '+S.tkSkip.length+' simbol dilewati (TF detik: hanya XAU/XAG/XPT/BTC/ETH)':'')+(S.exSkip&&S.exSkip.length?' · '+S.exSkip.length+' ticker dilewati oleh "Fokus eksekusi MT5" ('+S.exSkip.slice(0,5).join(', ')+(S.exSkip.length>5?'…':'')+'): matikan centangnya untuk saham/ETF/kripto':'');
   S.scan.forEach(r=>{if(!r.err)r._gp=gdPick(r)});
   if(top.length){const b=top.sort((a,b)=>b.sg.score-a.sg.score)[0];log(`Screener ${STYLE[st]}: best ${b.sym} ${b.sg.status} @ ${fmt(b.sg.entry,b.sym)}`)}
   {const pk=S.scan.filter(r=>r._gp).map(r=>({r,g:r._gp})).sort(gpSort);pk.slice(0,5).forEach(x=>gpAlarm(x.r))}
