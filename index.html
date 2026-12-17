@@ -2216,7 +2216,9 @@ function renderGuide(){
     {k:'SL muat modal',ok:stepOK(5),act:'SL terlalu lebar untuk lot 0.01 di modal ini. Pilih pair/TF dengan SL lebih kecil, atau pakai akun cent.'},
     {k:'Pasar buka, bebas berita',ok:!!(mkt(sym).open&&!gdNewsHit()),act:'Tunggu pasar buka dan jendela berita lewat.'},
     {k:'Data dan disiplin aman',ok:!dataBad.length&&!opp,act:opp?'Ada desk Pro yang berlawanan arah: tunggu sampai searah.':dataBad.map(x=>x.k+': '+x.txt).join(' | ')}];
-  const CORE={items:CI,ok:CI.every(x=>x.ok===true),n:CI.filter(x=>x.ok===true).length,first:CI.find(x=>x.ok!==true)};
+  const FN=window.__FINAL&&__FINAL.sym===sym?__FINAL:null,FX=FN&&FN.best,fok=!!(FX&&FX.ready&&FX.e.tf===tf&&FX.e.dir===D),SH=FX?Object.assign({src:'SINKRON '+FX.e.tf},FX.e.plan):null;
+ CI.push({k:'Sinkron Final',ok:fok,act:!FX?'Tidak ada level yang berlaku: tunggu setup baru.'+(FN&&FN.why.length?' Gugur · '+FN.why.join(' · '):''):!FX.ready?'Pantau '+FX.e.tf+': tunggu harga di '+fmt(FX.e.plan.entry)+' dan candle konfirmasi close.':'Setup lolos di '+FX.e.tf+': buka timeframe itu dan pastikan arahnya sama.'});
+ const CORE={items:CI,ok:CI.every(x=>x.ok===true),n:CI.filter(x=>x.ok===true).length,first:CI.find(x=>x.ok!==true)};
   const ss_=session(sym),ed_=edgeStat(),lk_=au_('Direction lock (TF atas, logam lain, USD)');
   const SP=[{k:'Sweep + break nyata',ok:st[2].ok},{k:'Pro desk searah',ok:st[6].ok===true?true:null},{k:'Sesi London/NY',ok:!(ss_[1]==='dn'||ss_[1]==='warn')},
     {k:'Gate lunak lolos',ok:D!==0&&sg.dir===D&&sg.chk?sg.softBad===0:null},{k:'Direction lock',ok:lk_?lk_.ok:null},{k:'Harga MT5',ok:/MT5/i.test(($('#src')&&$('#src').textContent)||'')},{k:'Edge backtest positif',ok:ed_?ed_.s==='ok'?true:ed_.s==='bad'?false:null:null}];
@@ -2236,9 +2238,9 @@ function renderGuide(){
   const row=(ok,k,d)=>`<div class="ck"><b class="${ok===true?'up':ok===false?'dn':'warn'}">${ok===true?'✓':ok===false?'✗':'…'}</b><div><span>${esc(k)}</span><small>${esc(d)}</small></div></div>`;
   {const R1=st.map(x=>row(x.ok,x.k,x.txt)).join(''),fx=f>=0?st[f]:null;h+='<div class="ckh">DETAIL 7 LANGKAH · referensi dan pendukung</div>'+GDS(st)+(GDC()?`<div class="hint">Penghambat utama: <b>${esc(fx?fx.k:'tidak ada, semua langkah lolos')}</b>${fx?' · '+esc(fx.txt):''}</div><details><summary style="cursor:pointer;color:var(--mut);font-size:12px">Lihat ${st.length} langkah</summary>${R1}</details>`:R1)}
   h+=`<div class="ckh">AUDIT ANTI-FAKE · risiko fake: <b class="${fr[1]}">${fr[0]}</b> · ${au.length-red-pend} lolos, ${red} gagal, ${pend} belum</div>`;{const R2=au.map(x=>row(x.ok,x.k,x.txt)).join('');h+=GDC()?`<details><summary style="cursor:pointer;color:var(--mut);font-size:12px">Lihat ${au.length} audit</summary>${R2}</details>`:R2}
-  if(pl){h+=`<div class="ckh">${all?'RENCANA ENTRY':'CALON ENTRY (belum valid)'} · ${esc(pl.src)} · ${nm(D)}</div><div class="kv"><div>Entry</div><div>${fmt(pl.entry)}</div><div>Stop loss</div><div class="dn">${fmt(pl.sl)}</div><div>TP1</div><div class="up">${pl.tp1==null?'–':fmt(pl.tp1)}</div><div>TP2</div><div class="up">${pl.tp2==null?'–':fmt(pl.tp2)}</div><div>Lot</div><div>0.01${cent?' (akun cent)':''}</div>${R6?`<div>Rugi jika SL</div><div class="dn">$${R6.loss.toFixed(2)} (${R6.pct.toFixed(1)}%)</div>`:''}</div>`}
+  if(SH){h+=`<div class="ckh">${all?'RENCANA ENTRY':'CALON ENTRY (belum valid)'} · ${esc(SH.src)} · ${nm(FX.e.dir)}</div><div class="kv"><div>Entry</div><div>${fmt(SH.entry)}</div><div>Stop loss</div><div class="dn">${fmt(SH.sl)}</div><div>TP1</div><div class="up">${SH.tp1==null?'–':fmt(SH.tp1)}</div><div>TP2</div><div class="up">${SH.tp2==null?'–':fmt(SH.tp2)}</div><div>Lot</div><div>0.01${cent?' (akun cent)':''}</div>${all&&R6?`<div>Rugi jika SL</div><div class="dn">$${R6.loss.toFixed(2)} (${R6.pct.toFixed(1)}%)</div>`:''}</div>`}
   h+=`<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--mut);font-size:12px">Referensi: dasar tiap aturan dan ambang anti-fake</summary><div class="hint"><b>1 · Bias.</b> Struktur HH/HL atau LH/LL di D1 dan 4H harus searah (SMC multi-timeframe). Tren TF kecil yang melawan TF besar adalah sumber fake terbanyak. <b>2 · Zona.</b> Order block baru (first retest), lebar 0,25 sampai 3,5 ATR, tidak basi, di discount untuk buy atau premium untuk sell, ditambah FVG minimal 0,2 ATR sebagai bukti displacement. <b>3 · Sweep dan break nyata.</b> Likuiditas (swing atau equal high/low) harus diambil lalu harga menutup kembali ke dalam. Break dianggap nyata bila close di luar level minimal 0,1 ATR, body minimal 0,6 ATR, volume minimal 1,3x rata-rata 20 bar (atau leg 1,2x), candle berikutnya tidak menutup balik, dan efisiensi harga minimal 0,20 (bukan chop). <b>4 · Konfirmasi.</b> Candle menembus zona lalu menutup keluar (body minimal 0,25 ATR atau wick minimal 50%), atau CHoCH di TF kecil. Jangan entry hanya karena harga menyentuh garis. <b>5 · Waktu.</b> London dan New York (sekitar 14.00 sampai 23.30 WIB saat musim dingin, geser satu jam saat DST). Sesi Asia, akhir pekan, Jumat sore, dan ±15 menit berita besar dihindari. <b>6 · Modal.</b> Rugi = 0,01 lot x jarak SL x ukuran kontrak. Batas 5% modal, margin maksimal 50% modal, biaya spread maksimal sekitar 10% dari SL, R:R TP1 minimal 1,5 (3 bila mode risk-averse). <b>Audit tambahan.</b> Feed harus segar, harga tidak boleh sudah lari lebih dari 1 ATR dari entry, backtest aturan yang sama harus positif (PF minimal 1,1 dengan minimal 8 trade), risk governor tidak sedang menjeda, dan untuk logam arah dikunci oleh TF atas, logam lain, dan USD. <b>Risiko fake</b> = jumlah audit yang gagal: 0 gagal (maksimal 1 belum) rendah, 1 sedang, 2 atau lebih tinggi. <b>Guide Score</b> (0 sampai 100) menimbang gate lolos 30, kedalaman diskon 20, kedekatan ke zona 15, konfirmasi 10, ruang R:R 15, biaya spread 10, dan sesi 5. Alert hanya untuk skor minimal 60 (grade B ke atas) atau yang sudah terkonfirmasi, ticker searah dalam kelompok korelasi yang sama (USD, logam, kripto, saham) diwakili yang terbaik, data cache atau basi ditolak, dan alert BATAL dikirim bila setup gugur. Semua ini menurunkan peluang entry palsu, tetapi tidak bisa menghilangkannya: tetap pakai SL dan ukuran lot kecil.</div></details>`;
-  if(pl&&all){const tk=[sym+' '+nm(D)+(sg.inZone?' (di zona: market/limit)':' LIMIT'),'Entry '+fmt(pl.entry),'SL '+fmt(pl.sl),'TP1 '+(pl.tp1==null?'-':fmt(pl.tp1)),'TP2 '+(pl.tp2==null?'-':fmt(pl.tp2)),'Lot 0.01'+(cent?' (akun cent)':''),'Sumber '+pl.src].join('\n');h+=`<button type="button" data-tk="${esc(tk).replace(/\n/g,'&#10;')}" style="margin:6px 0">📋 Salin tiket order untuk MT5</button>`}
+  if(SH&&all){const tk=[sym+' '+nm(D)+(sg.inZone?' (di zona: market/limit)':' LIMIT'),'Entry '+fmt(SH.entry),'SL '+fmt(SH.sl),'TP1 '+(SH.tp1==null?'-':fmt(SH.tp1)),'TP2 '+(SH.tp2==null?'-':fmt(SH.tp2)),'Lot 0.01'+(cent?' (akun cent)':''),'Sumber '+SH.src].join('\n');h+=`<button type="button" data-tk="${esc(tk).replace(/\n/g,'&#10;')}" style="margin:6px 0">📋 Salin tiket order untuk MT5</button>`}
   try{h+=gpChips()}catch(e){__elog(e)}
   h+=`<div class="hint">Update ${new Date().toLocaleTimeString('id-ID')} · ${esc(sym)} ${esc(tf)} · membaca SMC, Pro Scalping, Pro Swing dan modal yang sama dengan panel lain. Ini filter disiplin, bukan jaminan profit.</div>`;
   el.innerHTML=h;
@@ -2285,7 +2287,7 @@ async function load(force){
   else try{data=await td(sym,tf,force,()=>tok!==S.tok);if(tok!==S.tok)return;live=true;const lb=data.lv||data[data.length-1],op=mkt(sym).open,st=op&&Date.now()-lb.t>2.5*TFMS[tf];S.closed=!op||st;setSrc(((data.src||'Data')+' · ')+'last bar '+new Date(lb.t).toISOString().slice(5,16).replace('T',' ')+'Z'+(data.stale?' · CACHED: credit limit hit':st?' · STALE DATA':!op?' · MARKET CLOSED':''),S.closed?'demo':'live')}
   catch(e){if(tok!==S.tok)return;log(sym+': '+e.message);return noLive(sym,tf,e.message)}
   S.noData=null;S.demo=!live&&!(S.mode==='csv'&&S.csv);
-  S.candles=data.lv?data.concat([data.lv]):data;try{const GG=gapInfo(data);if(GG.lb>=0&&data.length-GG.lb<=200){const k=GG.lb,jp=GG.lj/data[k-1].c*100,gk=sym+tf+data[k].t;if(load._gk!==gk){load._gk=gk;log(sym+' '+tf+': GAP sesi '+(jp>=0?'+':'')+jp.toFixed(1)+'% ('+data[k-1].c.toFixed(2)+' → '+data[k].o.toFixed(2)+') pada '+new Date(data[k].t).toISOString().slice(0,16).replace('T',' ')+'Z, dihitung terpisah dari FVG/ATR/BB. Jika bukan gap nyata, cek feed.')}}}catch(e){__elog(e)}S.A=analyze(data,n);S.htfTrend=null;S.vp=vprofile(data,LB[tf]);S.amd=amd(data,S.A,S.vp);
+  S.candles=data.lv?data.concat([data.lv]):data;S.ck=sym;try{const GG=gapInfo(data);if(GG.lb>=0&&data.length-GG.lb<=200){const k=GG.lb,jp=GG.lj/data[k-1].c*100,gk=sym+tf+data[k].t;if(load._gk!==gk){load._gk=gk;log(sym+' '+tf+': GAP sesi '+(jp>=0?'+':'')+jp.toFixed(1)+'% ('+data[k-1].c.toFixed(2)+' → '+data[k].o.toFixed(2)+') pada '+new Date(data[k].t).toISOString().slice(0,16).replace('T',' ')+'Z, dihitung terpisah dari FVG/ATR/BB. Jika bukan gap nyata, cek feed.')}}}catch(e){__elog(e)}S.A=analyze(data,n);S.htfTrend=null;S.vp=vprofile(data,LB[tf]);S.amd=amd(data,S.A,S.vp);
   S.btKey=sym+'|'+tf+'|'+S.mode+'|'+data[data.length-1].t+'|'+n+'|'+(+$('#spr').value||0);
   if(S.jrKey&&S.jrKey.split('|').slice(0,2).join('|')!==sym+'|'+tf){S.jr=null;S.jrEv=null;S.jrRows=null;S.jrNone=false}
   S.sig=buildSignal(data,S.A,null,data.px,{sym});try{renderPanel()}catch(e){log('panel: '+(e&&e.message))}draw();
@@ -7434,11 +7436,34 @@ window.__proV4={version:'v4',paint:paintHero};
 })();
 </script>
 <script>
+/* r57 · Activity Hub: satu catatan aktivitas permanen (localStorage actLog) yang diisi Akun Demo, Exit Manager dan forward test,
+   lalu dibaca Demo Live Dashboard, Akun Demo dan Event Log. */
+(function(){try{
+const KEY='actLog',MAX=400,fm=v=>v==null||!isFinite(v)?'-':+(+v).toFixed(5);
+const rd=()=>{try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return[]}};
+window.ACT=function(type,sym,text){try{
+ const e={t:Date.now(),y:type,s:sym||'',x:String(text||'').slice(0,240)};let m=rd();m.push(e);if(m.length>MAX)m=m.slice(-MAX);
+ try{localStorage.setItem(KEY,JSON.stringify(m))}catch(_){}
+ try{if(typeof log==='function')log('['+type+'] '+(sym?sym+' · ':'')+e.x)}catch(_){}
+ return e}catch(err){try{__elog(err)}catch(_){}}};
+window.ACTGET=rd;
+/* sinyal forward test: catat saat sinyal baru masuk dan saat hasilnya keluar */
+const SEEN='actSeen',NM={sl:'kena SL',tp1be:'TP1 lalu BE',tp2:'TP2',cancel:'batal',missed:'terlewat'};
+let seen=null;try{seen=JSON.parse(localStorage.getItem(SEEN))}catch(e){}
+function sync(){try{if(typeof fwGet!=='function')return;const a=fwGet(),first=seen==null;if(first)seen={};let ch=false;
+ a.forEach(e=>{if(!e||!e.id||!e.plan)return;const v=seen[e.id];
+  if(v==null){seen[e.id]=e.st?1:0;ch=true;if(!first)window.ACT('SINYAL',e.sym,(e.dir>0?'BUY ':'SELL ')+e.tf+' masuk forward test · entry '+fm(e.plan.entry)+' · SL '+fm(e.plan.sl)+' · TP1 '+fm(e.plan.tp1))}
+  else if(!v&&e.st){seen[e.id]=1;ch=true;window.ACT('HASIL',e.sym,(e.dir>0?'BUY ':'SELL ')+e.tf+' forward test selesai: '+(NM[e.st]||e.st)+(e.r!=null&&isFinite(e.r)?' · '+e.r.toFixed(2)+'R':''))}});
+ if(ch)try{localStorage.setItem(SEEN,JSON.stringify(seen))}catch(_){}}catch(err){try{__elog(err)}catch(_){}}}
+setTimeout(sync,2500);setInterval(sync,3000);
+}catch(e){try{__elog(e)}catch(_){}}})();
+</script>
+<script>
 (function(){try{
 const host=document.getElementById('sigCard'),base=host&&host.closest('.card');if(!base)return;
 const c=document.createElement('div');c.className='card';if(base.dataset.tab)c.dataset.tab=base.dataset.tab;
 const inp=(k,l)=>`<label style="font-size:11px;color:var(--mut)">${l}<input data-x="${k}" type="number" step="any" inputmode="decimal" style="width:100%"></label>`;
-c.innerHTML=`<h3>Exit Manager</h3><div class="hint">Isi posisi yang benar-benar sudah Anda buka (satu per pair).</div>
+c.innerHTML=`<h3>Exit Manager</h3><div data-dm></div><div class="hint">Posisi dari Akun Demo muncul otomatis di atas dan dieksekusi otomatis. Form di bawah hanya untuk posisi yang Anda buka sendiri di MT5 (satu per pair).</div>
 <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0">
 <label style="font-size:11px;color:var(--mut)">Arah<select data-x="dir" style="width:100%"><option value="1">BUY</option><option value="-1">SELL</option></select></label>
 ${inp('entry','Entry')}${inp('sl','Stop loss awal')}${inp('tp1','TP1')}${inp('tp2','TP2')}${inp('lot','Lot')}${inp('max','Batas waktu (candle)')}</div>
@@ -7450,15 +7475,21 @@ let all={},sym=null,msg='';try{all=JSON.parse(localStorage.getItem(KEY))||{}}cat
 const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(all))}catch(e){msg='Penyimpanan browser gagal: posisi hilang jika halaman ditutup.'}};
 const fmt=v=>v.toFixed(v>=100?2:v>=10?3:5);
 function fill(p){['dir','entry','sl','tp1','tp2','lot','max'].forEach(k=>f(k).value=p&&p[k]!=null?p[k]:k==='dir'?'1':k==='max'?'20':'')}
+const DM=c.querySelector('[data-dm]');let dlast='';
+function drawDemo(){try{const D=window.__DEMO;if(!D)return;const h=D.emHtml();if(h!==dlast){dlast=h;DM.innerHTML=h}}catch(e){try{__elog(e)}catch(_){}}}
+DM.addEventListener('click',e=>{const i=e.target.dataset&&e.target.dataset.emc;if(i!=null&&window.__DEMO)window.__DEMO.closeIdx(+i);const j=e.target.dataset&&e.target.dataset.emp;if(j!=null&&window.__DEMO)window.__DEMO.cancel(+j)});
+DM.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.emx!=null&&window.__DEMO)window.__DEMO.setAutoX(e.target.checked)});
 function draw(){
- if(typeof S==='undefined')return;
+ if(typeof S==='undefined')return;drawDemo();
  if(S.sym!==sym){sym=S.sym;msg='';fill(all[sym])}
  const p=all[sym],cd=S.candles||[],last=cd[cd.length-1];
  const show=(t,cls,rows)=>{O.innerHTML=`<div class="${cls}" style="font-size:16px;font-weight:700">${t}</div>${rows||''}<div class="hint warn">${msg}</div>`};
- if(!p)return show('Belum ada posisi tersimpan untuk '+(sym||'-'),'');
- if(!last||S.demo||S.closed)return show('Data tidak live: keputusan exit ditahan, cek harga di MT5.','warn');
+ if(!p)return show('Belum ada posisi manual untuk '+(sym||'-'),'');
+ if(!last||S.ck!==S.sym||S.demo||S.closed)return show('Data tidak live: keputusan exit ditahan, cek harga di MT5.','warn');
  const d=+p.dir,px=last.c,R=Math.abs(p.entry-p.sl),r=d*(px-p.entry)/R,hit=v=>d*(px-v)>=0;
- if(!p.hit1&&hit(p.tp1)){p.hit1=1;store()}
+ const af=cd.filter(x=>x.t>=(p.from||p.at+1)),ext=v=>af.some(x=>d*((d>0?x.h:x.l)-v)>=0);
+ if(!p.out&&!p.hit1&&af.some(x=>d*((d>0?x.l:x.h)-p.sl)<=0)){p.out=1;store()}
+ if(!p.out&&!p.hit1&&(hit(p.tp1)||ext(p.tp1))){p.hit1=1;store()}
  let stop=p.stop!=null?p.stop:p.sl;
  if(p.hit1){const k=cd.slice(-11,-1),a=cd.slice(-15,-1).reduce((s,x)=>s+x.h-x.l,0)/Math.max(1,Math.min(14,cd.length-1));
   let t=p.entry;if(k.length>=5){const sw=d>0?Math.min(...k.map(x=>x.l))-.2*a:Math.max(...k.map(x=>x.h))+.2*a;if(d*(sw-t)>0&&d*(px-sw)>0)t=sw}
@@ -7480,7 +7511,7 @@ c.addEventListener('click',e=>{const a=e.target.dataset.a;if(!a||typeof S==='und
  if(a==='copy'){const g=S.sig;if(g&&g.entry!=null)fill({dir:g.dir>0?1:-1,entry:g.entry,sl:g.sl,tp1:g.tp1,tp2:g.tp2,lot:f('lot').value,max:f('max').value});else msg='Belum ada sinyal dengan level entry.'}
  if(a==='del'){delete all[S.sym];store();fill()}
  if(a==='save'){const p={};['dir','entry','sl','tp1','tp2','lot','max'].forEach(k=>p[k]=+f(k).value||0);const d=p.dir;
-  if(p.entry>0&&p.sl>0&&d*(p.entry-p.sl)>0&&d*(p.tp1-p.entry)>0&&d*(p.tp2-p.tp1)>=0){const l=(S.candles||[]).slice(-1)[0];p.at=l?l.t:0;all[S.sym]=p;store();msg='Posisi disimpan.'}
+  if(p.entry>0&&p.sl>0&&d*(p.entry-p.sl)>0&&d*(p.tp1-p.entry)>0&&d*(p.tp2-p.tp1)>=0){const l=(S.candles||[]).slice(-1)[0];p.at=l?l.t:0;const c2=(S.candles||[]).slice(-2);p.from=c2.length>1?2*c2[1].t-c2[0].t:p.at+1;all[S.sym]=p;store();msg='Posisi disimpan.'}
   else msg='Level tidak valid: periksa urutan SL, entry, TP1, TP2 sesuai arah.'}
  draw()});
 draw();setInterval(draw,2000);
@@ -7509,14 +7540,81 @@ const when=t=>t?new Date(t).toLocaleString('id-ID',{day:'2-digit',month:'2-digit
 function calc(a){const n=a.length,w=a.filter(x=>x>0).length,sum=a.reduce((s,x)=>s+x,0),gp=a.filter(x=>x>0).reduce((s,x)=>s+x,0),gl=gp-sum,p=n?w/n:0,z=1.96;
  let q=0,pk=0,dd=0;const eq=a.map(x=>{q+=x;pk=Math.max(pk,q);dd=Math.max(dd,pk-q);return q});
  return{n,sum,eq,dd,win:p*100,avg:n?sum/n:0,pf:gl>0?(gp/gl).toFixed(2):'–',lo:n?100*(p+z*z/2/n-z*Math.sqrt(p*(1-p)/n+z*z/4/n/n))/(1+z*z/n):0}}
+function spec(sym,px){const v=k=>+((document.querySelector('[data-f="'+k+'"]')||{}).value)||0;
+ if(sym===S.sym)return{sp:v('sp'),lot:v('lot'),cs:v('cs'),fx:v('fx'),cap:v('cap')};
+ const m=/XAU/.test(sym),g=/XAG/.test(sym),j=/JPY/.test(sym),x=/^(EUR|GBP|AUD|NZD|USD|CAD|CHF)\//.test(sym);let fx=1;if(x)try{fx=qOf(sym,px)||0}catch(e){fx=0}
+ return{sp:m?.3:g?.03:j?.015:x?.00012:0,lot:.01,cs:m?100:g?5000:x?100000:1,fx,cap:v('cap')}}
+let TOP={at:0,h:''};
+function top3(all){if(Date.now()-TOP.at<1e4)return TOP.h;TOP.at=Date.now();const open=all.filter(e=>!e.st),ok=[],watch=[];let n=0,ch=false;
+ open.forEach(e=>{if(!mkt(e.sym).open||open.some(x=>x.sym===e.sym&&x.dir!==e.dir))return drop(e,'pasar tutup atau arah antar timeframe bertentangan');
+  const c=barsFor(e.sym,e.tf);if(!c||c.length<40)return;const last=c[c.length-1];if(Date.now()-last.t>2.5*TFMS[e.tf])return;
+  let li=-1;for(let i=c.length-1;i>=0;i--)if(c[i].t<=e.seen){li=i;break}if(li<0)return;n++;
+  const px=e.sym===S.sym&&S.ck===e.sym&&(S.candles||[]).length?S.candles[S.candles.length-1].c:last.c,T=trackPlan({P:e.plan,d:e.dir,ob:e.ob,lockI:li},c);
+  if(['sl','tp1be','tp2','cancel','missed'].includes(T.st))return drop(e,'rencana sudah selesai atau batal');
+  const r=gate(e,T,px,all);if(r.fail){if(!/memuat|data/.test(r.fail))drop(e,r.fail);return}(r.ready?ok:watch).push(r)});
+ function drop(e,why){if(e.alerted&&!e.void){e.void=1;ch=true;gpPing('BATAL '+e.sym+' '+e.tf,(e.dir>0?'BUY':'SELL')+' tidak layak lagi: '+why+'. Batalkan pending bila sudah dipasang.',3,'x',false,2)}}
+ const uniq=a=>a.sort((x,y)=>y.score-x.score).filter((r,i,z)=>z.findIndex(q=>q.e.sym===r.e.sym)===i),top=uniq(ok).slice(0,3);
+ top.forEach(r=>{const e=r.e,P=e.plan;if(!e.gate){e.gate=Date.now();ch=true}if(e.alerted)return;e.alerted=Date.now();ch=true;const V=spec(e.sym,P.entry);
+  const m=`${e.dir>0?'BUY':'SELL'} ${e.sym} ${e.tf} · Entry ${num(P.entry)} · SL ${num(P.sl)} · TP1 ${num(P.tp1)} · TP2 ${num(P.tp2)} · lot ${V.lot} · candle ${r.pat}. Cek harga dan spread di MT5.`;
+  gpPing('LAYAK '+e.sym+' '+e.tf,m,5,'rotating_light',true,4);try{log(m)}catch(x){__elog(x)}});
+ if(ch)fwSet(all);
+ const card=r=>{const e=r.e,P=e.plan;return `<div style="flex-basis:100%"><b class="${e.dir>0?'up':'dn'}">${e.dir>0?'BUY':'SELL'} ${h(e.sym)} ${h(e.tf)}</b> · Entry ${num(P.entry)} · SL ${num(P.sl)} · TP1 ${num(P.tp1)} · TP2 ${num(P.tp2)} <button type="button" data-go="${h(e.sym)}|${h(e.tf)}">Buka</button><br><small>${r.info}</small></div>`};
+ TOP.h=`<div style="flex-basis:100%;margin-top:6px"><b>TOP 3 LAYAK (semua ticker)</b> <small>· ${(S.scan||[]).length} ticker ter-scan · ${n} rencana diuji</small></div>`+(top.map(card).join('')||`<div style="flex-basis:100%" class="warn">${(S.scan||[]).length?'Belum ada ticker yang layak dieksekusi.':'Scanner belum berjalan: jalankan scan atau auto scan.'}</div>`)+(watch.length?`<div style="flex-basis:100%"><small>Pantau (belum boleh entry): ${uniq(watch).slice(0,5).map(r=>`<button type="button" data-go="${h(r.e.sym)}|${h(r.e.tf)}">${h(r.e.sym)} ${h(r.e.tf)}</button>`).join(' ')}</small></div>`:'');
+ return TOP.h}
+B.onclick=ev=>{const b=ev.target.closest&&ev.target.closest('[data-go]');if(b){const[a,f]=b.dataset.go.split('|');chartTo(a,f,'top3')}};
+function gate(e,T,px,all){const no=x=>({fail:x}),d=e.dir,P=e.plan,sym=e.sym;
+ if(!T||px==null)return no('data live belum terverifikasi');
+ if(T.st==='tp1open')return no('TP1 sudah tercapai');
+ const R=Math.abs(P.entry-P.sl),run=d*(px-P.entry)/R;
+ if(d*(px-P.sl)<=0)return no('harga melewati SL');
+ if(T.st==='open'&&(run>.25||run<-.5))return no('harga sudah menjauh dari entry');
+ const c=barsFor(sym,e.tf),hc=barsFor(sym,HTF[e.tf]);if(!c||!hc)return no('memuat data timeframe');
+ const n=+(($('#swl')||{}).value)||5,A=analyze(c.slice(0,-1),n),H=analyze(hc.slice(0,-1),n),a=A.atr[c.length-2],F=A.fib&&A.fib[d];
+ if(H.trend!==d)return no('tren '+HTF[e.tf]+' tidak searah');
+ if(!F||F.state==='lost'||!F.fvg||!fibIn(A,d,e.ob))return no('Fibonacci + FVG tidak mendukung zona');
+ const V=spec(sym,px),sp=V.sp,fv=k=>V[k]||0;
+ if(!(sp>0)&&/^(fx|metal)$/.test(INFO(sym).cls))return no('spread belum diisi');
+ if(sp>.1*R)return no('spread lebih dari 10% jarak SL');
+ const reach=Math.abs(P.tp1-P.entry),rr=(reach-sp)/(R+sp);
+ if(rr<1)return no('R:R bersih TP1 di bawah 1');
+ if(T.st==='pending'&&d*(px-P.entry)>3*a)return no('harga sudah lepas jauh dari entry');
+ if(T.st==='pending'&&c.filter(x=>x.t>e.seen).length>30)return no('kedaluwarsa (lebih dari 30 candle)');
+ if(!(a>0)||reach>3*a)return no('TP1 di luar jangkauan wajar (di atas 3 ATR)');
+ const loss=(R+sp)*fv('lot')*fv('cs')*fv('fx'),cap=fv('cap'),risk=100*loss/cap;
+ if(!(loss>0&&cap>0))return no('lot, kontrak, atau modal belum diisi');
+ if(risk>2)return no('risiko '+risk.toFixed(1)+'% di atas 2%');
+ const um=new Date().getUTCHours()*60+new Date().getUTCMinutes();
+ if(String((($('#news')||{}).value)||'').split(/[\s,;]+/).some(x=>/^\d{1,2}:\d{2}$/.test(x)&&Math.abs(x.split(':')[0]*60+ +x.split(':')[1]-um)<=45))return no('dekat jadwal berita');
+ const raw=calc(all.filter(y=>done(y)&&y.tf===e.tf).map(y=>y.r)),g=calc(all.filter(y=>done(y)&&y.gate&&y.tf===e.tf).map(y=>y.r));
+ if((g.n>=30&&g.avg<=0)||(g.n<30&&raw.n>=30&&raw.avg<=0))return no('hasil historis negatif');
+ const pat=paScan(c,A,null,c.length-2).filter(p=>p.dir===d&&p.i>=c.length-4&&(d>0?p.ext<=F.zone.top+.25*a:p.ext>=F.zone.bot-.25*a)).pop();
+ const z=pipSz(sym),pip=v=>z?Math.round(v/z)+' pip':v.toFixed(2);
+ return{e,ready:!!pat&&run<=.25,pat:pat&&pat.n,score:(pat?1e3:0)+(g.n>=30?g.avg*100:0)+rr,
+  info:`SL ${pip(R)} · TP1 ${pip(reach)} · spread ${pip(sp)} · R:R bersih ${rr.toFixed(2)} · risiko ${risk.toFixed(1)}% · peluang: ${g.n<30?'belum terbukti ('+g.n+'/30 sampel saringan ini)':'win '+g.win.toFixed(0)+'%, rata-rata '+g.avg.toFixed(2)+'R ('+g.n+' trade)'}`}}
+const FB={};function barsFor(sym,tf){if(S.demo)return null;const tfNow=($('#tf')||{}).value;if(S.ck===sym&&tfNow===tf&&(S.candles||[]).length)return S.candles;
+ const D=S.D&&S.D[sym];if(D&&D.length&&!D.stale&&tf===($('#scStyle')||{}).value)return D.lv?D.concat([D.lv]):D;
+ const key=sym+'|'+tf,o=FB[key]||(FB[key]={at:0,c:null});if(!o.busy&&Date.now()-o.at>6e4&&Date.now()-(FB.last||0)>gap()){FB.last=Date.now();o.busy=1;o.at=Date.now();td(sym,tf,false,()=>false).then(v=>{o.c=v&&!v.stale?(v.lv?v.concat([v.lv]):v):null}).catch(x=>{o.c=null;__elog(x)}).finally(()=>o.busy=0)}
+ return o.c}
 function draw(){
  const all=fwGet(),cl=all.filter(done).sort((a,b)=>a.ct-b.ct),s=calc(cl.map(e=>e.r)),open=all.filter(e=>!e.st);
- const o=open.filter(e=>e.sym===S.sym).pop(),cd=S.candles||[],px=cd.length&&!S.demo&&!S.closed?cd[cd.length-1].c:null;
- let t='<b>DEMO LIVE</b> ';
- if(!o)t+='Tidak ada posisi demo terbuka untuk '+h(S.sym||'-');else{const P=o.plan,fill=cd.some(x=>x.t>o.seen&&x.l<=P.entry&&x.h>=P.entry);
-  t+=`<span class="${o.dir>0?'up':'dn'}">${o.dir>0?'BUY':'SELL'} ${h(o.tf)}</span><span>Entry ${num(P.entry)}</span><span>SL ${num(P.sl)}</span><span>TP1 ${num(P.tp1)}</span><span>TP2 ${num(P.tp2)}</span><span>${px==null?'data tidak live':fill?'berjalan '+(o.dir*(px-P.entry)/Math.abs(P.entry-P.sl)).toFixed(2)+'R':'menunggu harga entry'}</span>`}
+ /* v3: tiap rencana dinilai dengan candle TF-nya sendiri, tidak ikut TF chart */
+ const sym=S.sym,live=S.ck===sym&&!S.demo&&!S.closed&&(S.candles||[]).length?S.candles[S.candles.length-1].c:null,st={};let ch=false;
+ const mine=open.filter(e=>e.sym===sym).sort((a,b)=>TFMS[b.tf]-TFMS[a.tf]||b.seen-a.seen).filter((e,i,a)=>a.findIndex(x=>x.tf===e.tf)===i);
+ mine.forEach(e=>{const c=barsFor(sym,e.tf);if(!c)return;let li=-1;for(let i=c.length-1;i>=0;i--)if(c[i].t<=e.seen){li=i;break}if(li<0)return;
+  const T=trackPlan({P:e.plan,d:e.dir,ob:e.ob,lockI:li},c);st[e.id]=T;
+  if(['sl','tp1be','tp2','cancel','missed'].includes(T.st)){e.st=T.st;const ok=T.st!=='cancel'&&T.st!=='missed';e.r=ok?T.r-e.cr:null;e.ct=ok?c[T.k].t:Date.now();ch=true}});
+ if(ch){fwSet(all);try{renderGov()}catch(x){__elog(x)}}
+ /* v4 SINKRON FINAL: hanya satu setup yang lolos SEMUA saringan; daftar sinyal mentah tetap di Pro Scalping/Swing */
+ const act=mine.filter(e=>!e.st),conf=new Set(act.map(e=>e.dir)).size>1;let best=null;const why=[];
+ act.forEach(e=>{const r=gate(e,st[e.id],live,all);if(conf)r.fail='arah antar timeframe bertentangan';if(r.fail)why.push(h(e.tf)+': '+r.fail);else if(!best||r.score>best.score)best=r});
+ window.__FINAL={sym,best,why};{const sg=[sym,best&&best.e.id,best&&best.ready,why.join()].join();if(sg!==B._sg){B._sg=sg;try{renderGuide()}catch(x){__elog(x)}}}
+ let t='<b>SINKRON FINAL '+h(sym||'-')+'</b> ';
+ if(!best)t+='<div style="flex-basis:100%"><span class="warn"><b>TIDAK ADA SETUP LAYAK: jangan entry.</b></span>'+(why.length?'<br><small>Gugur · '+why.join(' · ')+'</small>':'<br><small>Belum ada rencana aktif untuk diuji.</small>')+'</div>';
+ else{const e=best.e,P=e.plan,nm=e.dir>0?'BUY':'SELL';if(best.ready&&!e.gate){e.gate=Date.now();fwSet(all)}
+  t+=`<div style="flex-basis:100%"><b class="${best.ready?(e.dir>0?'up':'dn'):'warn'}">${best.ready?'LAYAK DIUJI: '+nm:'PANTAU '+nm+' · belum boleh entry'} (${h(e.tf)})</b> · Entry ${num(P.entry)} · SL ${num(P.sl)} · TP1 ${num(P.tp1)} · TP2 ${num(P.tp2)}<br>${best.info}<br><small>${best.ready?'Candle '+h(best.pat)+' sudah terkonfirmasi di zona.':'Menunggu harga di zona dan candle konfirmasi searah yang sudah close.'}</small></div>`}
+ try{t+=top3(all)}catch(x){__elog(x)}
  if(B.innerHTML!==t)B.innerHTML=t;
- const key=JSON.stringify(all)+(bt?bt.sym+bt.a.length:'');if(key===last)return;last=key;
+ const key=JSON.stringify(all)+(bt?bt.sym+bt.a.length:'')+(window.__DEMO?window.__DEMO.sig():'');if(key===last)return;last=key;
  const k=(l,v)=>`<div>${l}<b>${v}</b></div>`,v=[0,...s.eq],mn=Math.min(...v),mx=Math.max(...v),rg=mx-mn||1;
  const pts=v.map((y,i)=>(i*300/Math.max(1,v.length-1)).toFixed(1)+','+(74-(y-mn)/rg*68).toFixed(1)).join(' ');
  const b=bt&&calc(bt.a);
@@ -7524,7 +7622,7 @@ function draw(){
  <div class="hint ${s.n<30?'warn':''}">${s.n<30?'Sampel di bawah 30 trade: belum bisa disimpulkan.':'Bandingkan expectancy dengan backtest; penilaian lengkap ada di Risk Governor.'}</div>
  <svg viewBox="0 0 300 80" width="100%" height="90" preserveAspectRatio="none" role="img" aria-label="Kurva ekuitas dalam R"><polyline points="${pts}" fill="none" stroke="var(--acc)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
  <div class="hint">${b?`Backtest ${h(bt.sym)}: ${b.n} trade · win ${b.win.toFixed(0)}% · rata-rata ${b.avg.toFixed(2)}R · PF ${b.pf} (demo: semua pair)`:'Jalankan Backtest sekali untuk menampilkan pembandingnya.'}</div>
- <div class="dmT"><table><tr><th>Sinyal</th><th>Pair</th><th>Arah</th><th>Entry</th><th>SL</th><th>TP1</th><th>Selesai</th><th>Hasil</th><th>R</th></tr>${all.slice().sort((a,b)=>b.seen-a.seen).slice(0,20).map(e=>`<tr><td>${when(e.seen)}</td><td>${h(e.sym)} ${h(e.tf)}</td><td>${e.dir>0?'BUY':'SELL'}</td><td>${num(e.plan.entry)}</td><td>${num(e.plan.sl)}</td><td>${num(e.plan.tp1)}</td><td>${when(e.ct)}</td><td>${name[e.st]||'Menunggu/berjalan'}</td><td>${done(e)?e.r.toFixed(2):'-'}</td></tr>`).join('')||'<tr><td colspan="9">Belum ada catatan. Aktifkan scan di menu Scanner.</td></tr>'}</table></div>`}
+ <div class="dmT"><table><tr><th>Sinyal</th><th>Pair</th><th>Arah</th><th>Entry</th><th>SL</th><th>TP1</th><th>Selesai</th><th>Hasil</th><th>R</th></tr>${all.slice().sort((a,b)=>b.seen-a.seen).slice(0,20).map(e=>`<tr><td>${when(e.seen)}</td><td>${h(e.sym)} ${h(e.tf)}</td><td>${e.dir>0?'BUY':'SELL'}</td><td>${num(e.plan.entry)}</td><td>${num(e.plan.sl)}</td><td>${num(e.plan.tp1)}</td><td>${when(e.ct)}</td><td>${name[e.st]||'Menunggu/berjalan'}</td><td>${done(e)?e.r.toFixed(2):'-'}</td></tr>`).join('')||'<tr><td colspan="9">Belum ada catatan. Aktifkan scan di menu Scanner.</td></tr>'}</table></div>${window.__DEMO?window.__DEMO.html():''}`}
 C.querySelector('button').onclick=()=>{const rows=[['waktu_sinyal','pair','tf','arah','entry','sl','tp1','tp2','waktu_selesai','status','R_bersih'],...fwGet().map(e=>[new Date(e.seen).toISOString(),e.sym,e.tf,e.dir>0?'BUY':'SELL',e.plan.entry,e.plan.sl,e.plan.tp1,e.plan.tp2,e.ct?new Date(e.ct).toISOString():'',e.st||'open',done(e)?e.r:''])];
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}));a.download='demo_live.csv';a.click()};
 const tick=()=>{try{draw()}catch(e){__elog(e)}};tick();setInterval(tick,2000);
@@ -7534,45 +7632,102 @@ const tick=()=>{try{draw()}catch(e){__elog(e)}};tick();setInterval(tick,2000);
 (function(){try{
 const box=document.querySelector('main .chartbox'),cv=box&&box.querySelector('canvas');if(!cv)return;
 const C=document.createElement('div');C.className='card';if(box.dataset.tab)C.dataset.tab=box.dataset.tab;
-const F=[['cap','Modal awal (USD)'],['lot','Lot'],['sl','Stop loss'],['tp','Take profit'],['sp','Spread (harga)'],['slip','Slippage (harga)'],['com','Komisi per lot (USD)'],['cs','Ukuran kontrak'],['fx','Kurs quote ke USD']];
+const F=[['cap','Modal awal (USD)'],['lot','Lot'],['sl','Stop loss'],['tp','Take profit (TP1 bila dikelola)'],['sp','Spread (harga)'],['slip','Slippage (harga)'],['com','Komisi per lot (USD)'],['cs','Ukuran kontrak'],['fx','Kurs quote ke USD']];
 C.innerHTML=`<h3>Akun Demo</h3><div class="dmK" data-acc></div><div class="dmK">${F.map(([k,l])=>`<label style="font-size:11px;color:var(--mut)">${l}<input data-f="${k}" type="number" step="any" inputmode="decimal" style="width:100%"></label>`).join('')}</div>
-<button type="button" data-a="sig">Isi SL/TP dari sinyal</button>
+<button type="button" data-a="sig">Isi SL/TP dari sinyal</button> <label style="font-size:11px;color:var(--mut)"><input type="checkbox" data-em="on" checked> Kelola dengan Exit Manager (TP1 tutup 50% → SL ke BE/trailing → TP2)</label>
 <div style="display:flex;gap:8px;margin:8px 0"><button type="button" data-a="sell" style="flex:1;min-height:52px;background:#b3283c;color:#fff"></button><button type="button" data-a="buy" style="flex:1;min-height:52px;background:#127a55;color:#fff"></button></div>
 <div class="hint" data-m aria-live="polite"></div><div class="dmT" data-t></div><button type="button" data-a="csv">⬇ CSV akun demo</button> <button type="button" data-a="reset">Reset akun</button>`;
 box.after(C);
 const q=s=>C.querySelector(s),f=k=>q(`[data-f="${k}"]`),KEY='demoAcc';
 let A={cap:1000,T:[]},sym=null,last='';try{A=JSON.parse(localStorage.getItem(KEY))||A}catch(e){}
+try{q('[data-em="on"]').checked=A.mg!==false}catch(e){}
+const act0=(y,s,t)=>{try{window.ACT&&window.ACT(y,s,t)}catch(e){}},act=(y,p,t)=>act0(y,p.sym,t);
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(A))}catch(e){msg('Gagal menyimpan di browser.')}},msg=t=>{q('[data-m]').textContent=t;const e=document.querySelector('#dmX [data-bm]');if(e)e.textContent=t};
 const num=v=>v==null||!isFinite(v)?'-':+(+v).toFixed(5),usd=v=>(v<0?'-$':'$')+Math.abs(v).toFixed(2),h=t=>String(t).replace(/[&<>"]/g,'');
-const live=()=>{const c=S.candles||[];return c.length&&!S.demo&&!S.closed?c[c.length-1]:null},val=k=>+f(k).value||0;
+const live=()=>{const c=S.candles||[];return c.length&&S.ck===S.sym&&!S.demo&&!S.closed?c[c.length-1]:null},val=k=>+f(k).value||0;
 function defaults(){const s=S.sym||'',m=/XAU/.test(s),g=/XAG/.test(s),j=/JPY/.test(s),x=/^(EUR|GBP|AUD|NZD|USD|CAD|CHF)\//.test(s),px=live();
  f('sp').value=m?.3:g?.03:j?.015:x?.00012:0;f('slip').value=m?.05:g?.005:j?.003:x?.00002:0;f('com').value=x||m||g?7:0;f('cs').value=m?100:g?5000:x?100000:1;
  f('fx').value=/\/USDT?$/.test(s)?1:/^USD\//.test(s)&&px?+(1/px.c).toFixed(6):'';f('lot').value=.01;f('cap').value=A.cap;f('sl').value=f('tp').value=''}
 /* harga chart = bid; ask = bid + spread */
 const pnl=(p,x)=>(p.dir*(x-p.entry))*p.lot*p.cs*p.fx-p.com*p.lot;
-function close(p,px,why,candle){p.exit=px;p.why=why;p.pl=pnl(p,px);p.r=p.pl/(Math.abs(p.entry-p.sl)*p.lot*p.cs*p.fx);p.ct=Date.now();p.cbar=candle;save()}
-function monitor(){const cd=S.candles||[],c=live();if(!c)return;
- A.T.filter(p=>p.exit==null&&p.sym===S.sym).forEach(p=>{const d=p.dir,add=d>0?0:p.sp;
-  /* candle setelah candle entry diperiksa high/low; candle entry hanya harga berjalan. SL didahulukan */
-  for(const k of cd.filter(x=>x.t>p.bar).concat([{t:c.t,h:c.c,l:c.c}])){const worst=(d>0?k.l:k.h)+add,best=(d>0?k.h:k.l)+add;
-   if(d*(worst-p.sl)<=0){close(p,p.sl-d*p.slip,'Stop loss',k.t);break}
-   if(p.tp&&d*(best-p.tp)>=0){close(p,p.tp,'Take profit',k.t);break}}})}
-function order(d,o){const c=live();if(!c)return msg('Order ditolak: data harga tidak live.');
- const g=k=>o?o[k]:val(k),sp=g('sp'),slip=g('slip'),lot=g('lot'),cs=g('cs'),fx=g('fx'),mkt=o?o.price:d>0?c.c+sp:c.c,entry=mkt+(o&&o.lim?0:d*slip),out=o?entry-d*sp:d>0?c.c:c.c+sp;
- let sl=g('sl'),tp=g('tp'),auto='';if(!sl){const k=(S.candles||[]).slice(-15,-1),atr=k.reduce((a,x)=>a+x.h-x.l,0)/(k.length||1);sl=+(entry-d*Math.max(1.5*atr,3*sp)).toFixed(5);if(!tp)tp=+(entry+d*2*Math.abs(entry-sl)).toFixed(5);auto=' SL '+sl+' / TP '+tp+' dipasang otomatis.'}
- if(!(lot>0&&cs>0&&fx>0))return msg('Lengkapi lot, ukuran kontrak, dan kurs quote ke USD.');
- if(!(sl>0&&d*(out-sl)>0)||(tp&&!(d*(tp-entry)>0)))return msg('SL wajib ada dan SL/TP harus di sisi yang benar.');
- A.T.push({sym:S.sym,dir:d,lot,cs,fx,sp,slip,com:g('com'),sl,tp,mkt,entry,bar:c.t,ot:Date.now(),exit:null});save();
- msg(`${d>0?'BUY':'SELL'} tereksekusi di ${num(entry)} (harga diminta ${num(mkt)}, slippage simulasi ${num(slip)}). Risiko ke SL ${usd(-pnl(A.T[A.T.length-1],sl-d*slip))}.`+auto)}
-const cost=p=>(p.sp+p.slip*(p.why==='Take profit'?1:2))*p.lot*p.cs*p.fx+p.com*p.lot;
-function paint(){const c=live(),open=A.T.filter(p=>p.exit==null),done=A.T.filter(p=>p.exit!=null),net=done.reduce((s,p)=>s+p.pl,0);
- const fl=p=>c&&p.sym===S.sym?pnl(p,p.dir>0?c.c-p.slip:c.c+p.sp+p.slip):null,flo=open.reduce((s,p)=>s+(fl(p)||0),0);
+function close(p,px,why,candle){p.exit=px;p.why=why;p.pl=pnl(p,px);p.r=p.pl/(Math.abs(p.entry-p.sl)*(p.lot0||p.lot)*p.cs*p.fx);p.ct=Date.now();p.cbar=candle;save();
+ act('TUTUP',p,`${p.dir>0?'BUY':'SELL'} ${p.lot} ditutup di ${num(px)} · ${why} · P/L ${usd(p.pl)} (${p.r.toFixed(2)}R)`)}
+/* harga & candle per pair: pair aktif dari chart, pair lain dari data scanner (S.D) bila segar */
+const lastOf=s=>{if(s===S.sym)return live();try{const D=S.D&&S.D[s];if(D&&D.length&&!D.stale){const l=D[D.length-1];return{t:l.t,c:D.px!=null?D.px:l.c}}}catch(e){}return null};
+const per=cd=>{let m=0;for(let i=Math.max(1,cd.length-10);i<cd.length;i++){const x=cd[i].t-cd[i-1].t;if(x>0&&(!m||x<m))m=x}return m};
+ const candOf=s=>s===S.sym?(S.ck===s?S.candles||[]:[]):((S.D&&S.D[s])||[]);
+const mexit=(p,c)=>p.dir>0?c.c-p.slip:c.c+p.sp+p.slip;
+/* TP1: tutup 50% (bila lot bisa dibagi), sisa dilindungi di break-even. Lot minimum: tutup penuh, sesuai aturan aplikasi */
+function tp1hit(p,t){const half=Math.floor(p.lot*50)/100;
+ if(half>=.01&&+(p.lot-half).toFixed(2)>=.01){const q1=Object.assign({},p,{lot:half,lot0:p.lot0||p.lot,exit:null,em:null});A.T.push(q1);close(q1,p.tp1,'TP1 (50%)',t);
+  p.lot0=p.lot0||p.lot;p.lot=+(p.lot-half).toFixed(2);p.hit1=1;p.stop=p.entry;p.pt=t;save();
+  act('SL',p,`TP1 tercapai: ${half} lot ditutup, sisa ${p.lot} lot dengan SL digeser ke break-even ${num(p.entry)}`)}
+ else close(p,p.tp1,'TP1 (lot minimum)',t)}
+function manage(p,cd,c){const d=p.dir,add=d>0?0:p.sp,mg=!!(p.mg&&p.tp1);
+ /* candle setelah candle entry diperiksa high/low; candle entry hanya harga berjalan. SL didahulukan */
+ for(const k of cd.filter(x=>x.t>=(p.from||p.bar+1)&&(!(mg&&p.pt)||x.t>p.pt)).concat([{t:c.t,h:c.c,l:c.c}])){if(p.exit!=null)break;
+  const worst=(d>0?k.l:k.h)+add,best=(d>0?k.h:k.l)+add,stop=p.stop!=null?p.stop:p.sl;
+  if(d*(worst-stop)<=0){close(p,stop-d*p.slip,p.hit1?(Math.abs(stop-p.entry)<1e-9?'Break-even (sisa)':'Trailing stop'):Math.abs(stop-p.entry)<1e-9?'Break-even':'Stop loss',k.t);break}
+  if(!mg){if(p.tp&&d*(best-p.tp)>=0){close(p,p.tp,'Take profit',k.t);break}continue}
+  if(!p.hit1&&d*(best-p.tp1)>=0)tp1hit(p,k.t);
+  if(p.exit==null&&p.hit1&&p.tp2&&d*(best-p.tp2)>=0){close(p,p.tp2,'TP2',k.t);break}}
+ if(p.exit!=null||!mg)return;
+ /* trailing setelah TP1: swing 10 candle terakhir, hanya naik searah posisi (rumus sama dengan Exit Manager lama) */
+   /* lindungi modal: +1R sebelum TP1 (bila TP1 jauh) geser SL ke entry */
+  const R1=Math.abs(p.entry-p.sl);if(!p.hit1&&p.stop==null&&d*(c.c-p.entry)>=R1&&d*(p.tp1-p.entry)>1.2*R1){p.stop=p.entry;p.pt=cd.length?cd[cd.length-1].t:p.pt;save();act('SL',p,`+1R tercapai: SL ke break-even ${num(p.entry)}`)}
+  if(p.hit1&&(!p.per||per(cd)===p.per)){const k=cd.slice(-11,-1),n=Math.max(1,Math.min(14,cd.length-1)),a=cd.slice(-15,-1).reduce((s0,x)=>s0+x.h-x.l,0)/n,cur=p.stop!=null?p.stop:p.sl;
+  if(k.length>=5){const sw=d>0?Math.min(...k.map(x=>x.l))-.2*a:Math.max(...k.map(x=>x.h))+.2*a;
+   if(d*(sw-cur)>0&&d*(c.c-sw)>0&&d*(sw-p.entry)>0){p.stop=+sw.toFixed(5);p.pt=Math.max(p.pt||0,cd.length?cd[cd.length-1].t:0);save();act('SL',p,`Trailing: SL digeser ke ${num(p.stop)}`)}}}
+ const pt0=p.pt||0,pt1=Math.max(pt0,cd.length>1?cd[cd.length-2].t:0);if(pt1!==pt0){p.pt=pt1;save()}}
+/* keputusan Exit Manager per posisi (dipakai panel Exit Manager dan auto-exit opsional) */
+function status(p,cd,c){const d=p.dir,px=c.c,R=Math.abs(p.entry-p.sl)||1,r=d*(px-p.entry)/R,stop=p.stop!=null?p.stop:p.sl,age=p.per?Math.floor((c.t-p.bar)/p.per):cd.filter(x=>x.t>p.bar).length,
+   g=p.sym===S.sym?S.sig:null,opp=!!(g&&g.entry!=null&&g.dir===-d),mx=p.max||20,E=p.sym===S.sym&&S.A&&per(cd)===p.per?S.A.events[S.A.events.length-1]:null,brk=!!(E&&E.dir===-d&&cd[E.idx]&&cd[E.idx].t>=p.from);let t,cls='',adv='';
+  if(!(p.mg&&p.tp1)){t='Tidak dikelola: SL/TP tetap'}
+  else if(opp||brk){adv=opp?'sinyal berlawanan':'struktur '+E.type+' berbalik';t='PERTIMBANGKAN KELUAR'+(p.hit1?' (sisa)':'')+' · '+adv;cls='warn'}
+  else if(p.hit1){t='TP1 tercapai, 50% sudah ditutup · SL '+num(stop)+(p.tp2?' · menuju TP2 '+num(p.tp2):'');cls='up'}
+  else if(age>=mx&&r<1){t='PERTIMBANGKAN KELUAR · batas waktu habis, belum +1R';cls='warn';adv='batas waktu'}
+  else{t='TAHAN · SL '+num(stop)+', jangan dilonggarkan'}
+p.em={t,cls,r:+r.toFixed(2),px,stop,age,adv}}
+function monitor(){A.T.filter(p=>p.exit==null).forEach(p=>{const c=lastOf(p.sym);
+  if(!c){p.em={t:'Harga '+p.sym+' belum tersedia: dipantau lagi saat pair ini aktif atau scanner segar',cls:'warn',r:null,px:null,stop:p.stop!=null?p.stop:p.sl,age:0,adv:''};return}
+  const cd=candOf(p.sym);manage(p,cd,c);if(p.exit!=null)return;status(p,cd,c);
+  if(A.autoX&&p.mg&&p.tp1&&p.em.adv)close(p,mexit(p,c),'Exit Manager: '+p.em.adv,c.t)})}
+function closeIdx(i){const p=A.T[i],c=p&&lastOf(p.sym);if(c&&p.exit==null)close(p,mexit(p,c),'Manual',c.t);else msg('Tidak bisa ditutup: data harga pair ini tidak live.');paint();paintBar();marks()}
+function order(d,o){const sy=o?o.sym:S.sym,c=o?lastOf(sy):live(),cds=o?candOf(sy):S.candles||[];if(!c){act0('DITOLAK',S.sym,'Order ditolak: data harga pair aktif tidak live (cek sumber data/MT5, atau pasar tutup)');return msg('Order ditolak: data harga tidak live.')}
+ const mgOn=o?!!o.mg:A.mg!==false,g=k=>o?o[k]:val(k),sp=g('sp'),slip=g('slip'),lot=g('lot'),cs=g('cs'),fx=g('fx'),mkt=o?o.fp:d>0?c.c+sp:c.c,entry=mkt+(o&&o.lim?0:d*slip),out=o?entry-d*sp:d>0?c.c:c.c+sp;
+ let sl=g('sl'),tp=g('tp'),auto='';if(!sl){const k=cds.slice(-15,-1),atr=k.reduce((a,x)=>a+x.h-x.l,0)/(k.length||1);sl=+(entry-d*Math.max(1.5*atr,3*sp)).toFixed(5);if(!tp&&!mgOn)tp=+(entry+d*2*Math.abs(entry-sl)).toFixed(5);auto=' SL '+sl+(tp?' / TP '+tp:'')+' dipasang otomatis.'}
+ if(!(lot>0&&cs>0&&fx>0)){act0('DITOLAK',S.sym,'Order ditolak: lot/kontrak/kurs belum lengkap');return msg('Lengkapi lot, ukuran kontrak, dan kurs quote ke USD.')}
+ if(!(sl>0&&d*(out-sl)>0)||(tp&&!(d*(tp-entry)>0))){act0('DITOLAK',S.sym,'Order ditolak: SL/TP di sisi yang salah');return msg('SL wajib ada dan SL/TP harus di sisi yang benar.')}
+ let tp1=null,tp2=null;if(mgOn){const R0=Math.abs(entry-sl),sg=o?o.sg:S.sig;tp1=tp||+(entry+d*R0).toFixed(5);tp2=sg&&sg.entry!=null&&sg.dir===d&&sg.tp2&&d*(sg.tp2-tp1)>0?+(+sg.tp2).toFixed(5):+(entry+d*2*Math.abs(tp1-entry)).toFixed(5);tp=tp1;if(auto)auto=' SL '+sl+' / TP1 '+tp1+' / TP2 '+tp2+' dipasang otomatis.'}
+ const P0=o?o.per:per(cds),T0=o?o.ft:c.t,NT={per:P0,from:T0+P0,sym:sy,dir:d,lot,lot0:lot,cs,fx,sp,slip,com:g('com'),sl,tp,tp1,tp2,mg:mgOn,max:20,gid:Date.now()+'-'+Math.random().toString(36).slice(2,6),mkt,entry,bar:T0,ot:Date.now(),exit:null};A.T.push(NT);save();
+ act('ORDER',NT,`${d>0?'BUY':'SELL'} ${lot} lot @ ${num(entry)} · SL ${num(sl)}`+(mgOn?` · TP1 ${num(tp1)} · TP2 ${num(tp2)} · dikelola Exit Manager`:(tp?` · TP ${num(tp)}`:''))+(o?' (pending terisi)':''));
+ msg(`${d>0?'BUY':'SELL'} tereksekusi di ${num(entry)} (harga diminta ${num(mkt)}, slippage simulasi ${num(slip)}). Risiko ke SL ${usd(-pnl(NT,sl-d*slip))}.`+(pnl(NT,sl-d*slip)<-.02*(A.cap+A.T.reduce((a,p)=>a+(p.pl||0),0))?' ⚠ Risiko di atas 2% saldo.':'')+auto+(mgOn?' Exit Manager aktif: TP1 tutup 50%, sisa SL ke BE lalu TP2.':''));return NT}
+const cost=p=>(p.sp+p.slip*(/^TP|Take profit/.test(p.why||'')?1:2))*p.lot*p.cs*p.fx+p.com*p.lot;
+function paint(){const c=live(),open=A.T.filter(p=>p.exit==null),done=A.T.filter(p=>p.exit!=null),net=done.reduce((s0,p)=>s0+p.pl,0);
+ const fl=p=>{const x=lastOf(p.sym);return x?pnl(p,p.dir>0?x.c-p.slip:x.c+p.sp+p.slip):null},flo=open.reduce((s0,p)=>s0+(fl(p)||0),0);
  q('[data-a=buy]').textContent='BUY '+(c?num(c.c+val('sp')):'-');q('[data-a=sell]').textContent='SELL '+(c?num(c.c):'-');
- const k=(l,v)=>`<div>${l}<b>${v}</b></div>`;
- q('[data-acc]').innerHTML=k('Saldo',usd(A.cap+net))+k('Ekuitas (pair aktif)',usd(A.cap+net+flo))+k('P/L bersih',usd(net))+k('Total biaya',usd(done.reduce((s,p)=>s+cost(p),0)))+k('Trade / win',done.length+' / '+(done.length?Math.round(done.filter(p=>p.pl>0).length/done.length*100)+'%':'–'))+k('Total R',done.reduce((s,p)=>s+p.r,0).toFixed(2));
- const rows=A.T.slice().reverse().slice(0,25).map(p=>`<tr><td>${new Date(p.ot).toLocaleString('id-ID')}</td><td>${h(p.sym)}</td><td>${p.dir>0?'BUY':'SELL'} ${p.lot}</td><td>${num(p.entry)}</td><td>${num(p.sl)}</td><td>${p.tp?num(p.tp):'-'}</td><td>${num(p.exit)}</td><td>${p.why||'Terbuka'}</td><td>${usd(cost(p))}</td><td>${p.exit!=null?usd(p.pl):fl(p)==null?'-':usd(fl(p))}</td><td>${p.exit==null&&p.sym===S.sym?`<button type="button" data-c="${A.T.indexOf(p)}">Tutup</button>`:''}</td></tr>`).join('');
- const t=`<table><tr><th>Waktu</th><th>Pair</th><th>Order</th><th>Entry</th><th>SL</th><th>TP</th><th>Exit</th><th>Status</th><th>Biaya</th><th>P/L</th><th></th></tr>${rows}</table>`;
+ const k=(l,v)=>`<div>${l}<b>${v}</b></div>`,G={};A.T.forEach((p,i)=>{const g=p.gid||('i'+i),o=G[g]||(G[g]={pl:0,open:false});if(p.exit!=null)o.pl+=p.pl;else o.open=true});
+ const gd=Object.values(G).filter(o=>!o.open);
+ q('[data-acc]').innerHTML=k('Saldo',usd(A.cap+net))+k('Ekuitas (semua pair)',usd(A.cap+net+flo))+k('P/L bersih',usd(net))+k('Total biaya',usd(done.reduce((s0,p)=>s0+cost(p),0)))+k('Trade / win',gd.length+' / '+(gd.length?Math.round(gd.filter(o=>o.pl>0).length/gd.length*100)+'%':'–'))+k('Total R',done.reduce((s0,p)=>s0+p.r,0).toFixed(2))+k('Posisi terbuka',open.length);
+ const rows=A.T.slice().reverse().slice(0,40).map(p=>{const mg=p.mg&&p.tp1,x=lastOf(p.sym);return `<tr><td>${new Date(p.ot).toLocaleString('id-ID')}</td><td>${h(p.sym)}</td><td>${p.dir>0?'BUY':'SELL'} ${p.lot}</td><td>${num(p.entry)}</td><td>${num(p.stop!=null?p.stop:p.sl)}</td><td>${mg?(p.hit1?num(p.tp2):num(p.tp1)+' / '+num(p.tp2)):(p.tp?num(p.tp):'-')}</td><td>${num(p.exit)}</td><td>${p.why||(mg&&p.hit1?'Terbuka · TP1 ✓':'Terbuka')}</td><td>${usd(cost(p))}</td><td>${p.exit!=null?usd(p.pl):fl(p)==null?'-':usd(fl(p))}</td><td>${p.exit==null&&x?`<button type="button" data-c="${A.T.indexOf(p)}">Tutup</button>`:''}</td></tr>`}).join('');
+ const ac=(window.ACTGET?window.ACTGET():[]).slice(-6).reverse().map(e=>`<tr><td>${new Date(e.t).toLocaleTimeString('id-ID')}</td><td>${h(e.y)}</td><td>${h(e.s)}</td><td style="white-space:normal">${h(e.x)}</td></tr>`).join('');
+ const t=`<table><tr><th>Waktu</th><th>Pair</th><th>Order</th><th>Entry</th><th>SL aktif</th><th>TP</th><th>Exit</th><th>Status</th><th>Biaya</th><th>P/L</th><th></th></tr>${rows}</table>`+(ac?`<div class="hint" style="margin-top:8px"><b>Aktivitas terbaru</b> (lengkap di Demo Live Dashboard dan Log kejadian)</div><table>${ac}</table>`:'');
  if(t!==last){last=t;q('[data-t]').innerHTML=t}}
+/* API untuk Exit Manager dan Demo Live Dashboard */
+function emHtml(){const open=A.T.map((p,i)=>[p,i]).filter(a=>a[0].exit==null);
+ const tg=`<label style="font-size:11px;color:var(--mut);display:block;margin:6px 0"><input type="checkbox" data-emx ${A.autoX?'checked':''}> Keluar otomatis saat sinyal berlawanan, struktur berbalik, atau batas waktu habis (jika mati: hanya saran)</label>`;
+ if(!open.length)return pl('data-emp')+'<div class="hint"><b>Terhubung ke Akun Demo.</b> Belum ada posisi demo terbuka. Order BUY/SELL dari Akun Demo muncul di sini otomatis.</div>'+tg;
+ return pl('data-emp')+'<div class="hint"><b>Terhubung ke Akun Demo</b> · TP1 tutup 50%, SL ke break-even lalu trailing, TP2 tutup sisa: dieksekusi otomatis pada posisi yang dikelola.</div><div class="dmT"><table><tr><th>Pair</th><th>Order</th><th>Entry</th><th>SL aktif</th><th>TP1</th><th>TP2</th><th>R</th><th>Keputusan</th><th></th></tr>'+
+  open.map(([p,i])=>{const e=p.em||{};return `<tr><td>${h(p.sym)}</td><td class="${p.dir>0?'up':'dn'}">${p.dir>0?'BUY':'SELL'} ${p.lot}</td><td>${num(p.entry)}</td><td>${num(e.stop!=null?e.stop:(p.stop!=null?p.stop:p.sl))}</td><td>${p.tp1?num(p.tp1):'-'}</td><td>${p.tp2?num(p.tp2):'-'}</td><td>${e.r==null?'-':e.r}</td><td class="${e.cls||''}" style="white-space:normal">${h(e.t||'Menunggu data')}</td><td><button type="button" data-emc="${i}">Tutup</button></td></tr>`}).join('')+'</table></div>'+tg}
+function demoHtml(){const T=A.T.slice().reverse().slice(0,15),ev=(window.ACTGET?window.ACTGET():[]).slice(-40).reverse();
+ return `<h4 style="margin:14px 0 4px">Akun demo: order manual dan Exit Manager</h4><div class="hint">Dipisah dari statistik forward test sinyal di atas supaya bukti sinyal tidak tercampur dengan order manual. Ringkasan lengkap ada di kartu Akun Demo.</div>
+ <div class="dmT"><table><tr><th>Waktu</th><th>Pair</th><th>Order</th><th>Entry</th><th>SL aktif</th><th>Exit</th><th>Status</th><th>P/L</th><th>R</th></tr>${T.map(p=>`<tr><td>${new Date(p.ot).toLocaleString('id-ID')}</td><td>${h(p.sym)}</td><td>${p.dir>0?'BUY':'SELL'} ${p.lot}</td><td>${num(p.entry)}</td><td>${num(p.stop!=null?p.stop:p.sl)}</td><td>${num(p.exit)}</td><td>${h(p.why||'Terbuka')}</td><td>${p.exit!=null?usd(p.pl):'-'}</td><td>${p.exit!=null?p.r.toFixed(2):'-'}</td></tr>`).join('')||'<tr><td colspan="9">Belum ada order demo. Tekan BUY atau SELL di kartu Akun Demo.</td></tr>'}</table></div>
+ <h4 style="margin:14px 0 4px">Catatan aktivitas <button type="button" data-actcsv style="font-size:11px">⬇ CSV aktivitas</button></h4>
+ <div class="dmT"><table><tr><th>Waktu</th><th>Jenis</th><th>Pair</th><th>Keterangan</th></tr>${ev.map(e=>`<tr><td>${new Date(e.t).toLocaleString('id-ID')}</td><td>${h(e.y)}</td><td>${h(e.s)}</td><td style="white-space:normal">${h(e.x)}</td></tr>`).join('')||'<tr><td colspan="4">Belum ada aktivitas.</td></tr>'}</table></div>`}
+function actCsv(){const rows=[['waktu','jenis','pair','keterangan'],...(window.ACTGET?window.ACTGET():[]).map(e=>[new Date(e.t).toISOString(),e.y,e.s,'"'+String(e.x).replace(/"/g,'""')+'"'])];
+ const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}));l.download='aktivitas_demo.csv';l.click()}
+document.addEventListener('click',e=>{if(e.target&&e.target.matches&&e.target.matches('[data-actcsv]'))actCsv()});
+window.__DEMO={A:()=>A,closeIdx,cancel,emHtml,html:demoHtml,setAutoX:v=>{A.autoX=!!v;save();act0('PENGATURAN','','Auto-keluar Exit Manager '+(v?'AKTIF':'mati'))},sig:()=>JSON.stringify(A.P||[])+JSON.stringify(A.T.map(p=>[p.exit,p.lot,p.stop,p.hit1,p.why]))+(window.ACTGET?window.ACTGET().length:0)};
 /* penanda di chart memakai skala dari draw() (window.__CY) */
 const NS='http://www.w3.org/2000/svg',ov=document.createElementNS(NS,'svg');ov.id='dmOv';ov.style.cssText='position:absolute;pointer-events:none;overflow:hidden';
 cv.parentElement.style.position='relative';cv.after(ov);
@@ -7582,45 +7737,55 @@ function marks(){const m=window.__CY,cd=S.candles||[];if(!m||!cv.offsetParent){o
  const tx=(x,y,s,col)=>`<text x="${x}" y="${y}" fill="${col}" font-size="11" font-weight="700" style="paint-order:stroke;stroke:#000;stroke-width:3px">${s}</text>`;
  let o='';const mine=A.T.filter(p=>p.sym===S.sym);
  (A.P||[]).filter(p=>p.sym===S.sym&&inn(p.price)).forEach(p=>o+=`<line x1="${m.ml}" x2="${m.R}" y1="${Y(p.price)}" y2="${Y(p.price)}" stroke="#ffb020" stroke-width="1.5" stroke-dasharray="2 4"/>`+tx(m.ml+90,Y(p.price)-3,'PENDING '+(p.dir>0?'BUY ':'SELL ')+num(p.price),'#ffb020'));
- mine.filter(p=>p.exit==null).forEach(p=>[['ENTRY',p.entry,'#4da3ff'],['SL',p.sl,'#ff5d73'],['TP',p.tp,'#2fd18f']].forEach(([l,v,col])=>{if(v&&inn(v))o+=`<line x1="${m.ml}" x2="${m.R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col}" stroke-width="1.5" stroke-dasharray="6 4"/>`+tx(m.ml+4,Y(v)-3,l+' '+num(v),col);else if(v)o+=tx(m.ml+(l==='SL'?4:l==='TP'?130:230),v>m.mx?m.mt+60:m.mt+m.ph-4,(v>m.mx?'↑ ':'↓ ')+l+' '+num(v),col)}));
+ mine.filter(p=>p.exit==null).forEach(p=>[['ENTRY',p.entry,'#4da3ff'],['SL',p.stop!=null?p.stop:p.sl,'#ff5d73'],['TP',p.mg&&p.tp1?(p.hit1?p.tp2:p.tp1):p.tp,'#2fd18f']].forEach(([l,v,col])=>{if(v&&inn(v))o+=`<line x1="${m.ml}" x2="${m.R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col}" stroke-width="1.5" stroke-dasharray="6 4"/>`+tx(m.ml+4,Y(v)-3,l+' '+num(v),col);else if(v)o+=tx(m.ml+(l==='SL'?4:l==='TP'?130:230),v>m.mx?m.mt+60:m.mt+m.ph-4,(v>m.mx?'↑ ':'↓ ')+l+' '+num(v),col)}));
  mine.slice(-10).forEach(p=>{let x=X(p.bar);if(x!=null&&inn(p.entry))o+=tx(x-5,Y(p.entry)+4,p.dir>0?'▲':'▼',p.dir>0?'#2fd18f':'#ff5d73')+tx(x+7,Y(p.entry)+4,num(p.entry),'#fff');
   if(p.exit!=null){x=X(p.cbar);if(x!=null&&inn(p.exit))o+=tx(x-4,Y(p.exit)+4,'✕','#ffd166')+tx(x+7,Y(p.exit)+4,num(p.exit),'#ffd166')}});
  ov.innerHTML=o}
 /* eksekusi langsung di chart */
 const bar=document.createElement('div');bar.id='dmX';bar.style.cssText='margin-bottom:6px';
-bar.innerHTML='<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-a="arm" style="min-height:40px">✚ Klik harga (pending)</button></div><div data-pick style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"></div><div class="hint" data-bm aria-live="polite" style="display:none"></div><div data-bl style="font-size:12px"></div>';
+bar.innerHTML='<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-a="arm" style="min-height:40px">✚ Klik harga (pending)</button><input data-pp type="number" step="any" inputmode="decimal" placeholder="Harga pending" style="width:130px"><button type="button" data-a="pp">Pakai harga</button></div><div data-pick style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"></div><div class="hint" data-bm aria-live="polite" style="display:none"></div><div data-bl style="font-size:12px"></div>';
 C.insertBefore(bar,q('[data-m]'));
 let armed=false,pick=null,down=null,blast='';
 const br=s=>bar.querySelector(s);
-function arm(v){armed=v;pick=null;br('[data-pick]').innerHTML='';br('[data-a=arm]').textContent=v?'✖ Batal':'✚ Klik harga';cv.style.cursor=v?'crosshair':''}
+function arm(v){armed=v;pick=null;br('[data-pick]').innerHTML='';br('[data-a=arm]').textContent=v?'✖ Batal':'✚ Klik harga (pending)';cv.style.cursor=v?'crosshair':''}
 cv.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
 cv.addEventListener('pointerup',e=>{const m=window.__CY;if(!armed||!m||!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>8)return;
  const y=e.clientY-cv.getBoundingClientRect().top;if(y<m.mt||y>m.mt+m.ph)return;const c=live();if(!c)return msg('Order ditolak: data harga tidak live.');
- const p=+(m.mx-(y-m.mt)/m.ph*(m.mx-m.mn)).toFixed(c.c>=100?2:c.c>=10?3:5);pick=p;
- br('[data-pick]').innerHTML=`<button type="button" data-a="pb">BUY ${p<c.c+val('sp')?'LIMIT':'STOP'} @ ${p}</button><button type="button" data-a="ps">SELL ${p>c.c?'LIMIT':'STOP'} @ ${p}</button>`});
-function pend(d){const c=live();if(!c||pick==null)return msg('Order ditolak: data harga tidak live.');
- if(!(val('lot')>0&&val('cs')>0&&val('fx')>0))return msg('Lengkapi lot, kontrak, dan kurs di panel Akun Demo.');
- const lim=d>0?pick<c.c+val('sp'):pick>c.c;
- (A.P=A.P||[]).push({sym:S.sym,dir:d,price:pick,lim,lot:val('lot'),cs:val('cs'),fx:val('fx'),sp:val('sp'),slip:val('slip'),com:val('com'),sl:val('sl'),tp:val('tp'),bar:c.t});save();
- msg(`Pending ${d>0?'BUY':'SELL'} ${lim?'LIMIT':'STOP'} dipasang di ${pick}.`);arm(false)}
-function fills(){const c=live();if(!c)return;(A.P||[]).filter(o=>o.sym===S.sym).forEach(o=>{const add=o.dir>0?o.sp:0,below=(o.dir>0)===o.lim;
- const hit=(S.candles||[]).filter(k=>k.t>o.bar).concat([{h:c.c,l:c.c}]).some(k=>below?k.l+add<=o.price:k.h+add>=o.price);
- if(hit){A.P.splice(A.P.indexOf(o),1);save();order(o.dir,o)}})}
+ setPick(m.mx-(y-m.mt)/m.ph*(m.mx-m.mn))});
+ function setPick(v){const c=live();if(!c)return msg('Order ditolak: data harga tidak live.');if(!(v>0))return msg('Isi harga pending yang valid.');
+  const p=+(+v).toFixed(c.c>=100?2:c.c>=10?3:5);pick=p;br('[data-pp]').value=p;
+  br('[data-pick]').innerHTML=`<button type="button" data-a="pb">BUY ${p<c.c+val('sp')?'LIMIT':'STOP'} @ ${p}</button><button type="button" data-a="ps">SELL ${p>c.c?'LIMIT':'STOP'} @ ${p}</button>`}
+ function pend(d){const c=live();if(!c||pick==null)return msg('Order ditolak: data harga tidak live.');
+  if(!(val('lot')>0&&val('cs')>0&&val('fx')>0))return msg('Lengkapi lot, kontrak, dan kurs di panel Akun Demo.');
+  const sp=val('sp'),sl=val('sl'),tp=val('tp'),mk=d>0?c.c+sp:c.c,lim=d>0?pick<mk:pick>mk,P0=per(S.candles),g=S.sig;
+  if(Math.abs(pick-mk)<=sp)return msg('Harga pending terlalu dekat dengan harga pasar (minimal lebih dari spread).');
+  if((sl&&d*(pick-d*sp-sl)<=0)||(tp&&d*(tp-pick)<=0))return msg('SL/TP salah sisi terhadap harga pending. Kosongkan untuk otomatis, atau perbaiki.');
+  (A.P=A.P||[]).push({sym:S.sym,dir:d,price:pick,lim,lot:val('lot'),cs:val('cs'),fx:val('fx'),sp,slip:val('slip'),com:val('com'),sl,tp,mg:A.mg!==false,bar:c.t,per:P0,from:c.t+P0,sg:g&&g.entry!=null?{entry:g.entry,dir:g.dir,tp2:g.tp2}:null});save();
+  const tx=`Pending ${d>0?'BUY':'SELL'} ${lim?'LIMIT':'STOP'} dipasang di ${pick}`;act0('PENDING',S.sym,tx);arm(false);msg(tx+'.')}
+ function fills(){(A.P||[]).slice().forEach(o=>{const c=lastOf(o.sym);if(!c)return;const d=o.dir,add=d>0?o.sp:0,below=(d>0)===o.lim;
+  const k=candOf(o.sym).filter(x=>x.t>=(o.from||o.bar+1)).concat([{t:c.t,o:c.c,h:c.c,l:c.c}]).find(k=>below?k.l+add<=o.price:k.h+add>=o.price);
+  if(!k)return;A.P.splice(A.P.indexOf(o),1);save();
+  /* stop order yang terlompati gap terisi di harga open (lebih buruk) */
+  const n=order(d,Object.assign({},o,{ft:k.t,fp:o.lim||k.o==null?o.price:d>0?Math.max(o.price,k.o+add):Math.min(o.price,k.o)}));
+  if(n&&k.t<c.t&&d*((d>0?k.l:k.h+o.sp)-n.sl)<=0)close(n,n.sl-d*n.slip,'Stop loss',k.t)})}
+ function cancel(i){const o=(A.P||[])[i];if(!o)return;A.P.splice(i,1);save();msg('Pending dibatalkan.');act0('BATAL',o.sym,'Pending dibatalkan di '+o.price)}
+const pl=a=>(A.P||[]).map((o,i)=>`<div>${h(o.sym)} · Pending ${o.dir>0?'BUY':'SELL'} ${o.lim?'LIMIT':'STOP'} ${o.lot} @ ${num(o.price)} · SL ${o.sl?num(o.sl):'auto'} · TP ${o.tp?num(o.tp):'auto'} <button type="button" ${a}="${i}">Batalkan</button></div>`).join('');
 function paintBar(){const c=live();
  if(!c)q('[data-m]').textContent='Harga tidak live: tombol order belum aktif. Sambungkan MT5 atau tunggu feed.';
- const t=A.T.map((p,i)=>p.exit==null&&p.sym===S.sym?`<div>${p.dir>0?'BUY':'SELL'} ${p.lot} @ ${num(p.entry)} · ${c?usd(pnl(p,p.dir>0?c.c-p.slip:c.c+p.sp+p.slip)):'-'} <button type="button" data-c="${i}">Tutup</button></div>`:'').join('')+(A.P||[]).map((o,i)=>o.sym===S.sym?`<div>Pending ${o.dir>0?'BUY':'SELL'} @ ${num(o.price)} <button type="button" data-x="${i}">Batalkan</button></div>`:'').join('');
+ const t=A.T.map((p,i)=>p.exit==null&&p.sym===S.sym?`<div>${p.dir>0?'BUY':'SELL'} ${p.lot} @ ${num(p.entry)} · ${c?usd(pnl(p,p.dir>0?c.c-p.slip:c.c+p.sp+p.slip)):'-'} <button type="button" data-c="${i}">Tutup</button></div>`:'').join('')+pl('data-x');
  if(t!==blast){blast=t;br('[data-bl]').innerHTML=t}}
 const H=e=>{const b=e.target.dataset,a=b.a;
- if(a==='arm')arm(!armed);if(a==='pb')pend(1);if(a==='ps')pend(-1);if(b.x!=null){A.P.splice(+b.x,1);save();msg('Pending dibatalkan.')}
- if(b.c!=null){const p=A.T[+b.c],c=live();if(c&&p&&p.exit==null&&p.sym===S.sym)close(p,p.dir>0?c.c-p.slip:c.c+p.sp+p.slip,'Manual',c.t);else msg('Tidak bisa ditutup: data tidak live.')}
+ if(a==='arm')arm(!armed);if(a==='pb')pend(1);if(a==='ps')pend(-1);if(a==='pp')setPick(+br('[data-pp]').value);if(b.x!=null)cancel(+b.x);
+ if(b.c!=null)closeIdx(+b.c);
+ if(b.em==='on'){A.mg=e.target.checked;save();act0('PENGATURAN','','Order baru '+(A.mg?'dikelola':'TIDAK dikelola')+' Exit Manager')}
  if(a==='buy')order(1);if(a==='sell')order(-1);
- if(a==='sig'){const g=S.sig;if(g&&g.entry!=null){f('sl').value=g.sl;f('tp').value=g.tp1;msg('SL/TP diambil dari sinyal '+(g.dir>0?'BUY':'SELL')+' (TP = TP1).')}else msg('Belum ada sinyal dengan level.')}
- if(a==='reset'&&confirm('Hapus semua transaksi demo?')){A={cap:val('cap')||1000,T:[],P:[]};save()}
+ if(a==='sig'){const F=window.__FINAL,x=F&&F.sym===S.sym&&F.best;if(x){f('sl').value=x.e.plan.sl;f('tp').value=x.e.plan.tp1;msg('SL/TP diambil dari SINKRON FINAL '+x.e.tf+(x.ready?'.':' (belum boleh entry).'))}else msg('Tidak ada level yang berlaku di SINKRON FINAL.')}
+ if(a==='reset'&&confirm('Hapus semua transaksi demo?')){A={cap:val('cap')||1000,T:[],P:[],mg:A.mg,autoX:A.autoX};save();act0('RESET','','Akun demo direset')}
  if(a==='csv'){const rows=[['buka','pair','arah','lot','harga_diminta','entry','sl','tp','exit','alasan','spread','slippage','biaya_usd','pl_usd','R'],...A.T.map(p=>[new Date(p.ot).toISOString(),p.sym,p.dir>0?'BUY':'SELL',p.lot,p.mkt,p.entry,p.sl,p.tp,p.exit??'',p.why||'',p.sp,p.slip,cost(p).toFixed(2),p.pl==null?'':p.pl.toFixed(2),p.r==null?'':p.r.toFixed(2)])];
   const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}));l.download='akun_demo.csv';l.click()}
  paint();paintBar();marks()};C.addEventListener('click',H);
 f('cap').onchange=()=>{if(val('cap')>0){A.cap=val('cap');save()}};
-function tick(){try{if(S.sym!==sym){sym=S.sym;defaults();msg('Periksa spread, komisi, dan kontrak sesuai broker Anda.')}fills();monitor();paint();paintBar();marks()}catch(e){__elog(e)}}
+function tick(){try{if(S.sym!==sym){sym=S.sym;arm(false);br('[data-pp]').value='';defaults();msg('Periksa spread, komisi, dan kontrak sesuai broker Anda.')}fills();monitor();paint();paintBar();marks()}catch(e){__elog(e)}}
 tick();setInterval(tick,1000);
 }catch(e){try{__elog(e)}catch(_){}}})();
 </script>
