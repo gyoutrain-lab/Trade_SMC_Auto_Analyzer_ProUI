@@ -688,6 +688,8 @@ function fxBad(d,sym,tf){
 /* r44: feed gratis (Kraken/Yahoo) = venue lain, bukan harga broker. Offset hasil Kalibrasi (maks 8 jam) menggeser semua bar ke harga broker. */
 /* v7: emas/perak hanya dipercaya dari MT5, atau feed spot yang sudah dikalibrasi ke broker. Token/futures (PAXG, Kraken, dll.) tidak pernah. */
 const SRCM={};function trust(sym,src){if(!/XA[UG]/.test(String(sym)))return true;const x=String(src||'');return /MT5/i.test(x)||(/Deriv|Twelve|Tiingo/i.test(x)&&!!bkoGet(sym))}
+/* fix: kepercayaan sumber dinilai per simbol dari sumber datanya sendiri, bukan dari sumber chart yang sedang dibuka */
+function srcOK(sym){try{if(!/XA[UG]/.test(String(sym)))return true;if(S.ck===sym&&S.ckSrc)return trust(sym,S.ckSrc);const D=S.D&&S.D[sym];if(D&&D.src)return trust(sym,D.src);const ks=Object.keys(SRCM).filter(k=>k.indexOf(sym+'|')===0);return ks.length>0&&ks.every(k=>trust(sym,SRCM[k]))}catch(e){try{__elog(e)}catch(_){}return false}}
 const bkoKey=sym=>'bko:'+String(sym||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 function bkoGet(sym){try{const o=JSON.parse(store(bkoKey(sym))||'null');return o&&Date.now()-o.t<288e5?o:null}catch(e){return null}}
 function bkoOff(sym){const o=bkoGet(sym);return o?o.o:0}
@@ -2525,7 +2527,7 @@ async function livePx(sym){if(MT.use(sym,'1m')){try{const p=await MT.px1(sym);if
 const sk=r=>r.sg.status+'|'+r.sg.inZone+'|'+(r.sg.entry!=null);
 /* ===== Guide alarm: suara, getar, notifikasi sistem, dan push ntfy (HP) untuk ticker Guide Picks; dedupe 6 jam per ticker/arah/kategori ===== */
 const GPS={};try{Object.assign(GPS,JSON.parse(store('gpSent')||'{}'))}catch(e){__elog(e)}
-function gpPing(title,msg,pri,tags,hot,n){if(/XA[UG]/.test(title+msg)&&!/^(LAYAK|BATAL)/.test(title)&&!trust('XAU/USD',S.ckSrc))msg='⚠ DATA BELUM TERVERIFIKASI BROKER, jangan eksekusi. '+msg;
+function gpPing(title,msg,pri,tags,hot,n){const xs=(String(title+' '+msg).match(/XA[UG]\/?[A-Z]{3}/)||[])[0];if(xs&&!/^(LAYAK|BATAL)/.test(title)&&!srcOK(xs))msg='⚠ DATA BELUM TERVERIFIKASI BROKER, jangan eksekusi. '+msg;
   try{const a=gpAlarm.ctx||(gpAlarm.ctx=new(window.AudioContext||window.webkitAudioContext)());a.resume();for(let i=0;i<n;i++){const o=a.createOscillator(),gn=a.createGain();o.type='square';o.frequency.value=i%2?1320:880;gn.gain.value=.3;o.connect(gn);gn.connect(a.destination);o.start(a.currentTime+i*.28);o.stop(a.currentTime+i*.28+.2)}}catch(e){__elog(e)}
   try{navigator.vibrate&&navigator.vibrate(hot?[500,150,500,150,900]:[300,100,300])}catch(e){__elog(e)}
   pushNote(title,msg,{requireInteraction:hot,tag:'gp-'+title,renotify:true,vibrate:[300,100,300]});
@@ -6928,7 +6930,7 @@ function alertTick(){try{const ck=$('#alerts');if(!ck||!ck.checked||store('r50al
   const ready=o.st==='SIAP MASUK';if(o.sc<(ready?65:55))return;const sk=key+'|'+o.st;if(R.sent[sk]&&now-R.sent[sk]<6*36e5)return;if(dc.n>=12&&!ready)return;
   R.sent[sk]=now;dc.n++;const s=o.r.sg,f=v=>fmt(v,o.sym),paused=ready&&gv&&gv.paused,a=alts(o);
   const msg=(ready?'TIMING SIAP MASUK ':'TIMING SIAP SEBENTAR LAGI ')+o.sym+' '+(o.dir>0?'BUY':'SELL')+' · skor '+o.sc+' · '+(s.entry!=null?'zona '+f(s.entry)+' SL '+f(s.sl)+' TP1 '+f(s.tp1)+' · ':'')+(ready?'konfirmasi ada, sesi aktif (bobot '+o.w+')':(o.pt!=null?'peluang sentuh 8 candle '+pc(o.pt)+(o.eta?', median '+dur(o.eta):'')+' · ':'')+'jendela '+winTxt(o.win))+(paused?' · GOVERNOR MENAHAN: paper only':'')+'. Cek Pro Scalping/Pro Swing sebelum eksekusi.'+(a?' Alternatif: '+a+'.':'');
-  alarm(msg,ready&&!paused&&o.r.sg.verified?'ENTRY':'PRE')});
+  const unt=!srcOK(o.sym);alarm((unt?'⚠ DATA BELUM TERVERIFIKASI BROKER, jangan eksekusi. ':'')+msg,ready&&!paused&&!unt&&o.r.sg.verified?'ENTRY':'PRE')});
  const wl={};L.forEach(o=>{if(o.st==='TUNGGU SESI'&&o.win&&!o.win.now&&o.win.start-now>0&&o.win.start-now<=15*6e4){const k='W|'+day+'|'+Math.round(o.win.start/36e5);(wl[k]=wl[k]||[]).push(o)}});
  Object.keys(wl).forEach(k=>{if(R.sent[k])return;R.sent[k]=now;const l=wl[k].sort((a,b)=>b.sc-a.sc).slice(0,4);alarm('TIMING jendela sesi aktif mulai '+WIB(l[0].win.start)+' WIB (≤15 mnt lagi). Kandidat yang setup-nya sudah valid: '+l.map(o=>o.sym+' '+(o.dir>0?'▲':'▼')+' skor '+o.sc).join(', ')+'.','PRE')});
  store('r50day',JSON.stringify(dc));persist()}catch(e){__elog(e)}}
@@ -7441,14 +7443,27 @@ window.__proV4={version:'v4',paint:paintHero};
 /* r57 · Activity Hub: satu catatan aktivitas permanen (localStorage actLog) yang diisi Akun Demo, Exit Manager dan forward test,
    lalu dibaca Demo Live Dashboard, Akun Demo dan Event Log. */
 (function(){try{
-const KEY='actLog',MAX=400,fm=v=>v==null||!isFinite(v)?'-':+(+v).toFixed(5);
+const KEY='actLog',MAX=150,KEEP=120,fm=v=>v==null||!isFinite(v)?'-':+(+v).toFixed(5);
 const rd=()=>{try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return[]}};
 window.ACT=function(type,sym,text){try{
- const e={t:Date.now(),y:type,s:sym||'',x:String(text||'').slice(0,240)};let m=rd();m.push(e);if(m.length>MAX)m=m.slice(-MAX);
+ const e={t:Date.now(),y:type,s:sym||'',x:String(text||'').slice(0,240)};let m=rd();m.push(e);if(m.length>MAX){const ov=m.slice(0,m.length-KEEP);m=m.slice(-KEEP);arAdd(ov)}
  try{localStorage.setItem(KEY,JSON.stringify(m))}catch(_){}
  try{if(typeof log==='function')log('['+type+'] '+(sym?sym+' · ':'')+e.x)}catch(_){}
  return e}catch(err){try{__elog(err)}catch(_){}}};
 window.ACTGET=rd;
+/* arsip: baris lama keluar dari localStorage (tidak ikut dibaca/ditulis ulang tiap catatan) ke IndexedDB, dan langsung ke file CSV bila ditautkan */
+const IDB=()=>new Promise((ok,no)=>{const r=indexedDB.open('smcArch',1);r.onupgradeneeded=()=>{r.result.createObjectStore('act',{autoIncrement:true});r.result.createObjectStore('cfg')};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}),
+ req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}),
+ cv=e=>[new Date(e.t).toISOString(),e.y,e.s,'"'+String(e.x).replace(/"/g,'""')+'"'].join(','),HD='waktu,jenis,pair,keterangan';
+async function fh(){try{const d=await IDB();return await req(d.transaction('cfg').objectStore('cfg').get('h'))}catch(e){return null}}
+async function arAdd(a){try{const d=await IDB(),t=d.transaction('act','readwrite');a.forEach(e=>t.objectStore('act').add(e));
+ const h=await fh();if(h&&await h.queryPermission({mode:'readwrite'})==='granted'){const f=await h.getFile(),w=await h.createWritable({keepExistingData:true});await w.write({type:'write',position:f.size,data:(f.size?'':HD+'\n')+a.map(cv).join('\n')+'\n'});await w.close()}}catch(e){try{__elog(e)}catch(_){}}}
+window.ARCH={async all(){try{const d=await IDB();return await req(d.transaction('act').objectStore('act').getAll())}catch(e){return[]}},
+ async count(){try{const d=await IDB();return await req(d.transaction('act').objectStore('act').count())}catch(e){return 0}},
+ async link(){try{if(!window.showSaveFilePicker)return'Peramban ini tidak bisa menulis file langsung; pakai tombol CSV lengkap.';let h=await fh();
+  if(h){if(await h.requestPermission({mode:'readwrite'})==='granted')return'File tertaut aktif: '+h.name}
+  h=await showSaveFilePicker({suggestedName:'catatan_eksperimen.csv',types:[{accept:{'text/csv':['.csv']}}]});const d=await IDB();await req(d.transaction('cfg','readwrite').objectStore('cfg').put(h,'h'));return'File tertaut: '+h.name+' (catatan lama berikutnya ditambahkan ke sana)'}catch(e){return'Tautan dibatalkan.'}},
+ async file(){const h=await fh();return h?h.name:''},HD,cv};
 /* sinyal forward test: catat saat sinyal baru masuk dan saat hasilnya keluar */
 const SEEN='actSeen',NM={sl:'kena SL',tp1be:'TP1 lalu BE',tp2:'TP2',cancel:'batal',missed:'terlewat'};
 let seen=null;try{seen=JSON.parse(localStorage.getItem(SEEN))}catch(e){}
@@ -7531,7 +7546,8 @@ draw();setInterval(draw,2000);
 const box=document.querySelector('main .chartbox');if(!box||typeof fwGet!=='function')return;
 const B=document.createElement('div');B.id='dmB';box.prepend(B);
 const C=document.createElement('div');C.className='card';if(box.dataset.tab)C.dataset.tab=box.dataset.tab;
-C.innerHTML='<h3>Demo Live Dashboard</h3><div data-d></div><button type="button">⬇ Unduh data percobaan (CSV)</button>';box.after(C);
+C.innerHTML='<details data-dd><summary style="cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">Demo Live Dashboard</h3><span class="dmS" data-sum style="font-size:12px;color:var(--mut)">memuat</span></summary><div data-d></div><details data-nt style="margin:8px 0"><summary style="cursor:pointer">Catatan eksperimen (terbaru 15; sisanya diarsipkan ke CSV)</summary><div data-nb class="dmT"></div></details><button type="button">⬇ Unduh data percobaan (CSV)</button> <button type="button" data-actcsv>⬇ CSV catatan lengkap</button> <button type="button" data-al>Tautkan file CSV</button> <span class="dmS" data-am style="font-size:12px;color:var(--mut)"></span></details>';
+{const d=C.querySelector('[data-dd]');try{d.open=localStorage.getItem('ddOpen')==='1'}catch(e){}d.querySelector('summary').addEventListener('click',()=>{try{localStorage.setItem('ddOpen',d.open?'0':'1')}catch(e){}})}box.after(C);
 const O=C.querySelector('[data-d]');let bt=null,last='';
 /* rekam hasil backtest terakhir sebagai pembanding */
 if(typeof btVerdict==='function'){const o=btVerdict;btVerdict=function(a,n){bt={a:a.slice(),sym:S.sym};return o.apply(this,arguments)}}
@@ -7618,6 +7634,7 @@ function draw(){
   t+=`<div style="flex-basis:100%"><b class="${best.ready?(e.dir>0?'up':'dn'):'warn'}">${best.ready?'LAYAK DIUJI: '+nm:'PANTAU '+nm+' · belum boleh entry'} (${h(e.tf)})</b> · Entry ${num(P.entry)} · SL ${num(P.sl)} · TP1 ${num(P.tp1)} · TP2 ${num(P.tp2)}<br>${best.info}<br><small>${best.ready?'Candle '+h(best.pat)+' sudah terkonfirmasi di zona.':'Menunggu harga di zona dan candle konfirmasi searah yang sudah close.'}</small></div>`}
  try{t+=top3(all)}catch(x){__elog(x)}
  if(B.innerHTML!==t)B.innerHTML=t;
+ {const sm=C.querySelector('[data-sum]');if(sm)sm.textContent=s.n+'/100 trade · '+(s.n?s.win.toFixed(0)+'% win · ':'')+s.sum.toFixed(2)+'R · '+open.length+' terbuka'}
  const key=JSON.stringify(all)+(bt?bt.sym+bt.a.length:'')+(window.__DEMO?window.__DEMO.sig():'');if(key===last)return;last=key;
  const k=(l,v)=>`<div>${l}<b>${v}</b></div>`,v=[0,...s.eq],mn=Math.min(...v),mx=Math.max(...v),rg=mx-mn||1;
  const pts=v.map((y,i)=>(i*300/Math.max(1,v.length-1)).toFixed(1)+','+(74-(y-mn)/rg*68).toFixed(1)).join(' ');
@@ -7629,7 +7646,13 @@ function draw(){
  <div class="dmT"><table><tr><th>Sinyal</th><th>Pair</th><th>Arah</th><th>Entry</th><th>SL</th><th>TP1</th><th>Selesai</th><th>Hasil</th><th>R</th></tr>${all.slice().sort((a,b)=>b.seen-a.seen).slice(0,20).map(e=>`<tr><td>${when(e.seen)}</td><td>${h(e.sym)} ${h(e.tf)}</td><td>${e.dir>0?'BUY':'SELL'}</td><td>${num(e.plan.entry)}</td><td>${num(e.plan.sl)}</td><td>${num(e.plan.tp1)}</td><td>${when(e.ct)}</td><td>${name[e.st]||'Menunggu/berjalan'}</td><td>${done(e)?e.r.toFixed(2):'-'}</td></tr>`).join('')||'<tr><td colspan="9">Belum ada catatan. Aktifkan scan di menu Scanner.</td></tr>'}</table></div>${window.__DEMO?window.__DEMO.html():''}`}
 C.querySelector('button').onclick=()=>{const rows=[['waktu_sinyal','pair','tf','arah','entry','sl','tp1','tp2','waktu_selesai','status','R_bersih'],...fwGet().map(e=>[new Date(e.seen).toISOString(),e.sym,e.tf,e.dir>0?'BUY':'SELL',e.plan.entry,e.plan.sl,e.plan.tp1,e.plan.tp2,e.ct?new Date(e.ct).toISOString():'',e.st||'open',done(e)?e.r:''])];
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}));a.download='demo_live.csv';a.click()};
-const tick=()=>{try{draw()}catch(e){__elog(e)}};tick();setInterval(tick,2000);
+const NB=C.querySelector('[data-nb]'),NT=C.querySelector('[data-nt]'),AM=C.querySelector('[data-am]');
+async function notes(){if(!NT.open||!window.ACTGET)return;const a=window.ACTGET().slice(-15).reverse(),n=window.ARCH?await window.ARCH.count():0,f=window.ARCH?await window.ARCH.file():'';
+ NB.innerHTML='<table><tr><th>Waktu</th><th>Jenis</th><th>Pair</th><th>Keterangan</th></tr>'+(a.map(e=>`<tr><td>${when(e.t)}</td><td>${h(e.y)}</td><td>${h(e.s)}</td><td style="white-space:normal">${h(e.x)}</td></tr>`).join('')||'<tr><td colspan="4">Belum ada catatan.</td></tr>')+'</table>';
+ AM.textContent=window.ACTGET().length+' di browser · '+n+' diarsipkan'+(f?' · file tertaut: '+f:'')}
+NT.addEventListener('toggle',notes);
+C.querySelector('[data-al]').onclick=async()=>{AM.textContent=window.ARCH?await window.ARCH.link():'Arsip belum siap.';notes()};
+const tick=()=>{try{draw()}catch(e){__elog(e)}};tick();setInterval(tick,2000);setInterval(notes,6000);
 }catch(e){try{__elog(e)}catch(_){}}})();
 </script>
 <script>
@@ -7723,12 +7746,12 @@ function emHtml(){const open=A.T.map((p,i)=>[p,i]).filter(a=>a[0].exit==null);
  if(!open.length)return pl('data-emp')+'<div class="hint"><b>Terhubung ke Akun Demo.</b> Belum ada posisi demo terbuka. Order BUY/SELL dari Akun Demo muncul di sini otomatis.</div>'+tg;
  return pl('data-emp')+'<div class="hint"><b>Terhubung ke Akun Demo</b> · TP1 tutup 50%, SL ke break-even lalu trailing, TP2 tutup sisa: dieksekusi otomatis pada posisi yang dikelola.</div><div class="dmT"><table><tr><th>Pair</th><th>Order</th><th>Entry</th><th>SL aktif</th><th>TP1</th><th>TP2</th><th>R</th><th>Keputusan</th><th></th></tr>'+
   open.map(([p,i])=>{const e=p.em||{};return `<tr><td>${h(p.sym)}</td><td class="${p.dir>0?'up':'dn'}">${p.dir>0?'BUY':'SELL'} ${p.lot}</td><td>${num(p.entry)}</td><td>${num(e.stop!=null?e.stop:(p.stop!=null?p.stop:p.sl))}</td><td>${p.tp1?num(p.tp1):'-'}</td><td>${p.tp2?num(p.tp2):'-'}</td><td>${e.r==null?'-':e.r}</td><td class="${e.cls||''}" style="white-space:normal">${h(e.t||'Menunggu data')}</td><td><button type="button" data-emc="${i}">Tutup</button></td></tr>`}).join('')+'</table></div>'+tg}
-function demoHtml(){const T=A.T.slice().reverse().slice(0,15),ev=(window.ACTGET?window.ACTGET():[]).slice(-40).reverse();
+function demoHtml(){const T=A.T.slice().reverse().slice(0,15),ev=(window.ACTGET?window.ACTGET():[]).slice(-12).reverse();
  return `<h4 style="margin:14px 0 4px">Akun demo: order manual dan Exit Manager</h4><div class="hint">Dipisah dari statistik forward test sinyal di atas supaya bukti sinyal tidak tercampur dengan order manual. Ringkasan lengkap ada di kartu Akun Demo.</div>
  <div class="dmT"><table><tr><th>Waktu</th><th>Pair</th><th>Order</th><th>Entry</th><th>SL aktif</th><th>Exit</th><th>Status</th><th>P/L</th><th>R</th></tr>${T.map(p=>`<tr><td>${new Date(p.ot).toLocaleString('id-ID')}</td><td>${h(p.sym)}</td><td>${p.dir>0?'BUY':'SELL'} ${p.lot}</td><td>${num(p.entry)}</td><td>${num(p.stop!=null?p.stop:p.sl)}</td><td>${num(p.exit)}</td><td>${h(p.why||'Terbuka')}</td><td>${p.exit!=null?usd(p.pl):'-'}</td><td>${p.exit!=null?p.r.toFixed(2):'-'}</td></tr>`).join('')||'<tr><td colspan="9">Belum ada order demo. Tekan BUY atau SELL di kartu Akun Demo.</td></tr>'}</table></div>
  <h4 style="margin:14px 0 4px">Catatan aktivitas <button type="button" data-actcsv style="font-size:11px">⬇ CSV aktivitas</button></h4>
  <div class="dmT"><table><tr><th>Waktu</th><th>Jenis</th><th>Pair</th><th>Keterangan</th></tr>${ev.map(e=>`<tr><td>${new Date(e.t).toLocaleString('id-ID')}</td><td>${h(e.y)}</td><td>${h(e.s)}</td><td style="white-space:normal">${h(e.x)}</td></tr>`).join('')||'<tr><td colspan="4">Belum ada aktivitas.</td></tr>'}</table></div>`}
-function actCsv(){const rows=[['waktu','jenis','pair','keterangan'],...(window.ACTGET?window.ACTGET():[]).map(e=>[new Date(e.t).toISOString(),e.y,e.s,'"'+String(e.x).replace(/"/g,'""')+'"'])];
+async function actCsv(){let L=window.ACTGET?window.ACTGET():[];try{if(window.ARCH)L=(await window.ARCH.all()).concat(L)}catch(e){}const rows=[['waktu','jenis','pair','keterangan'],...L.map(e=>[new Date(e.t).toISOString(),e.y,e.s,'"'+String(e.x).replace(/"/g,'""')+'"'])];
  const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}));l.download='aktivitas_demo.csv';l.click()}
 document.addEventListener('click',e=>{if(e.target&&e.target.matches&&e.target.matches('[data-actcsv]'))actCsv()});
 window.__DEMO={A:()=>A,closeIdx,cancel,emHtml,html:demoHtml,setAutoX:v=>{A.autoX=!!v;save();act0('PENGATURAN','','Auto-keluar Exit Manager '+(v?'AKTIF':'mati'))},sig:()=>JSON.stringify(A.P||[])+JSON.stringify(A.T.map(p=>[p.exit,p.lot,p.stop,p.hit1,p.why]))+(window.ACTGET?window.ACTGET().length:0)};
@@ -7814,7 +7837,9 @@ html body main.tm-one{grid-template-columns:minmax(0,1fr)!important;max-width:11
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],main=$('main'),hd=$('header');if(!main||!hd)return;
 /* [topik, [[kunci judul kartu, nama menu, isi]]] ; '#chart' = grafik */
 const T=[
-['Ringkasan',[['#chart','Grafik & layer','Candle, zona, entry, SL, TP'],['Akun Demo','Akun demo','Order BUY/SELL, biaya, saldo'],['Demo Live','Demo live dashboard','Catatan entry, exit, statistik'],['Entry Guide ·','Panduan entry','Ringkasan keputusan modal kecil'],['Trade Signal','Sinyal trade','Arah dan level saat ini'],['Exit Manager','Exit manager','Kapan tahan, amankan, atau keluar']]],
+['Ringkasan',[['#chart','Grafik & layer','Candle, zona, entry, SL, TP'],['Akun Demo','Akun demo','Order BUY/SELL, biaya, saldo'],['Entry Guide ·','Panduan entry','Ringkasan keputusan modal kecil'],['Trade Signal','Sinyal trade','Arah dan level saat ini'],['Exit Manager','Exit manager','Kapan tahan, amankan, atau keluar']]],
+['Demo',[['Demo Live','Demo live dashboard','Statistik, catatan eksperimen, arsip CSV'],['Akun Demo','Akun demo','Order BUY/SELL, biaya, saldo']]],
+['Footprint',[['Momentum Alert','Momentum alert','Kualitas momentum, paritas harga Finex, footprint'],['Footprint Desk','Footprint desk','Iceberg, absorpsi, delta, sumber data']]],
 ['Scanner',[['SMC Screener','Screener & Playbook','Watchlist, sinkron MT5, kesiapan entry']]],
 ['Analisis',[['Market Structure','Struktur market','BOS, CHoCH, tren'],['Active Zones','Zona aktif','OB dan FVG'],['Multi-TF','Multi timeframe','Keselarasan antar TF'],['SMC Verification','Verifikasi SMC','Saringan sinyal palsu'],['Signal Journey','Perjalanan sinyal','Konfluensi sampai entry'],['CRT ·','CRT','Candle Range Theory'],['Bollinger','Bollinger × SMC','Pembacaan terpadu'],['Candle movement','Gerak candle','Profil timeframe'],['Value Profile','Value profile','AMD'],['Structure Volume','Volume struktur','Leg dan break']]],
 ['Desk Metals',[['Seconds Desk','Seconds desk','Tick XAU dan XAG'],['Swing Desk','Swing desk','D1, 4H, 1H'],['Metals Desk','Metals desk','Aturan khusus emas dan perak']]],
@@ -7845,7 +7870,7 @@ T.forEach(([g,items])=>{const b=btn(g+' ▾','',()=>{if(open===g){close();return
  b.dataset.g=g;bar.appendChild(b)});
 const sa=btn('Semua','',()=>show('Semua'));sa.dataset.g='Semua';bar.appendChild(sa);
 /* tombol ringkas: urutan sama dengan menu lama */
-const Q=[['Ringkasan','#chart'],['Ringkasan','Trade Signal'],['Analisis',['CRT ·','Bollinger']],['Analisis','Signal Journey'],['Scanner'],['Desk Metals'],['Risiko','Risk Governor'],['Ringkasan','Exit Manager'],['Ringkasan','Demo Live'],['Ringkasan',['#chart','Akun Demo']]];
+const Q=[['Ringkasan','#chart'],['Ringkasan','Trade Signal'],['Analisis',['CRT ·','Bollinger']],['Analisis','Signal Journey'],['Scanner'],['Desk Metals'],['Risiko','Risk Governor'],['Ringkasan','Exit Manager'],['Demo','Demo Live'],['Demo',['Demo Live','Akun Demo']]];
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#qn button');if(!b)return;const m=Q[[...b.parentNode.children].indexOf(b)];if(!m)return;e.stopPropagation();close();show(m[0],m[1])},true);
 document.addEventListener('click',e=>{const t=e.target;if(!t.closest)return;
  if(t.closest('[data-gp],[data-r50^="chart:"]'))show('Ringkasan','#chart');
@@ -8244,7 +8269,7 @@ window.UPV5={get:function(){return exportP()},sync:function(){push(null,null,'AP
 (function(){'use strict';
 const g=id=>document.getElementById(id),ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}return null};
 const nice=x=>{const p=Math.pow(10,Math.floor(Math.log10(x))),m=x/p;return(m<1.5?1:m<3.5?2:m<7.5?5:10)*p},sum=mp=>{let x=0;mp.forEach(v=>x+=v);return x};
-const M={},J=(()=>{try{return JSON.parse(ls('fpJ')||'[]')}catch(e){return[]}})(),F={ws:[],ex:0,last:0,since:0,on:false,pend:new Set(),seen:{}};
+const M={},J=(()=>{try{return JSON.parse(ls('fpJ')||'[]')}catch(e){return[]}})(),F={ws:[],ex:0,last:0,since:0,on:false,pend:new Set(),seen:{},as:{},at:{},tried:{},gu:{},dg:{},cn:[],dirty:false};
 const cfg=()=>({R:+g('fpR').value||5,V:+g('fpV').value||4,T:+g('fpT').value||2,W:(+g('fpW').value||30)*6e4,C:+g('fpC').value||0});
 const key=s=>s.replace('/USD','USDT'),FX=/^(AUD|CAD|CHF|EUR|GBP|JPY|NZD|USD|MXN|SGD|HKD|ZAR|TRY|NOK|SEK|PLN|CNH)\//;
 const t1=s=>!FX.test(s)&&/^[A-Z0-9]{2,10}\/USD$/.test(s);                 /* punya perpetual bursa: footprint asli */
@@ -8254,6 +8279,7 @@ function onBook(s,bp,bq,ap,aq,mt){const m=st(s);if(!mt&&mtFresh(m))return;if(mt)
 function onTrade(s,p,q,sell,t,proxy,mt){
   const m=st(s);if(!(p>0&&q>0))return;if(!mt&&mtFresh(m))return;if(mt){m.mt5=true;m.mtAt=Date.now();m.src='MT5 Finex tick transaksi';m.bas=0;m.bsrc='broker langsung'}m.proxy=!!proxy;if(mt)m.proxy=false;m.px=p;m.d+=sell?-q:q;m.at=Date.now();if(!proxy&&!mt)F.last=Date.now();
   if(!m.step)m.step=nice(p*2e-4);
+  if(!proxy&&!mt){m.xt=Date.now();m.rest=!!(EX[F.as[s]]&&EX[F.as[s]].poll);const k=F.as[s]+'|',d=F.dg[k+s],e=F.dg[k];if(d)d.err='';if(e)e.err=''}else if(mt)m.rest=false;
   const i=Math.floor(p/m.step+1e-9),W=cfg().W;let c=m.b.get(i);
   if(!c||Date.now()-c.at>W)m.b.set(i,c={i,sv:0,bv:0,sn:0,bn:0,sd:new Map(),bd:new Map(),tc:0,at:0});
   if(!c.at||Date.now()-c.at>6e4)c.tc++;c.at=Date.now();
@@ -8270,13 +8296,13 @@ function detect(s){
   for(const c of m.b.values())for(const d of[1,-1]){
     const abs=d>0?c.sv:c.bv,oth=d>0?c.bv:c.sv,shown=sum(d>0?c.sd:c.bd),seen=d>0?c.sn:c.bn;
     if(abs<k.V*med||abs<1.2*oth)continue;
-    const nb=m.proxy||(m.mt5&&!(m.bookAt&&now-m.bookAt<5e3));let ratio=NaN;if(!nb){if(!shown)continue;ratio=seen/shown;if(ratio<k.R)continue}
+    const nb=m.proxy||(m.mt5&&!(m.bookAt&&now-m.bookAt<5e3))||m.rest;let ratio=NaN;if(!nb){if(!shown)continue;ratio=seen/shown;if(ratio<k.R)continue}
     const lo=c.i*m.step,hi=lo+m.step,edge=d>0?hi:lo;
     if(d>0?m.px<lo-m.step*.5:m.px>hi+m.step*.5)continue;
     const dist=d*(m.px-edge);if(dist>m.step*3)continue;
     const ok=dist>=m.step*.5&&c.tc>=k.T,sl=d>0?lo-2*m.step:hi+2*m.step,risk=Math.abs(edge-sl);
     const x={d,c,lo,hi,abs,shown,ratio,mult:abs/med,ok,proxy:m.proxy,entry:edge,sl,tp1:edge+d*1.5*risk,tp2:edge+d*3*risk,
-      weak:nb,st:(ok?(m.proxy?'PERTAHANAN LEVEL (proxy tick)':nb?'ABSORPSI (lot MT5, tanpa DOM)':'ICEBERG TERKONFIRMASI'):'menyerap, tunggu pantulan/sentuhan')};
+      weak:nb,st:(ok?(m.proxy?'PERTAHANAN LEVEL (proxy tick)':nb?(m.mt5?'ABSORPSI (lot MT5, tanpa DOM)':'ABSORPSI (volume bursa, book REST tidak sinkron)'):'ICEBERG TERKONFIRMASI'):'menyerap, tunggu pantulan/sentuhan')};
     x.score=(ok?100:0)+(isNaN(ratio)?5:Math.min(ratio,30))+Math.min(x.mult,20);
     if(!best||x.score>best.score)best=x}
   return best||{st:'belum ada penyerapan'};
@@ -8316,7 +8342,7 @@ async function fire(s,x,m){
 function render(){
   if(!F.on)return;track();const rows=[];
   for(const s of list()){const m=M[s],x=m&&detect(s);
-    if(!x){rows.push([0,`<tr><td>${s}</td><td colspan="10" class="warn" style="text-align:left">belum ada data transaksi dari feeder ini${t1(s)?'':' · FX/indeks: hanya tick MT5/Deriv bila tersambung'}</td></tr>`]);continue}
+    if(!x){rows.push([0,`<tr><td>${s}</td><td colspan="10" class="warn" style="text-align:left">${emptyMsg(s)}</td></tr>`]);continue}
     if(x.ok)fire(s,x,m);
     const o=m.bas||0,f=v=>fp(v+o,m.step);
     rows.push([x.score||1,`<tr data-fp="${s}"><td><b>${s}</b></td><td class="${x.d>0?'up':x.d<0?'dn':''}">${x.d?(x.d>0?'BUY':'SELL'):'–'}</td><td class="${x.ok?'up':'warn'}">${x.st}</td>`+
@@ -8326,13 +8352,16 @@ function render(){
   g('fpT_').innerHTML='<thead><tr><th>Symbol</th><th>Signal</th><th>Status</th><th>Entry*</th><th>SL*</th><th>TP1 / TP2*</th><th>Trade vs Book</th><th>Sentuh</th><th>Delta</th><th>Sumber · basis</th></tr></thead><tbody>'+rows.sort((a,b)=>b[0]-a[0]).map(r=>r[1]).join('')+'</tbody>';
   const done=J.filter(j=>j.r!=null&&j.r!==0),w=done.filter(j=>j.r>0).length;
   g('fpStat').textContent=`Uji maju: ${done.length} selesai · TP1 ${w} · SL ${done.length-w} · total ${done.reduce((a,j)=>a+j.r,0).toFixed(1)}R (sebelum biaya) · *harga sudah digeser ke harga broker MT5 bila basis tersedia`;
-  const age=Date.now()-(F.last||F.since);const ex=t1list().length,mtN=list().filter(s=>M[s]&&mtFresh(M[s])).length;g('fpSt').textContent=(ex?EX[F.ex].n+(F.last&&age<15e3?' · LIVE':' · menunggu data'):'bursa tidak dipakai')+(mtN?' · MT5 Finex trade '+mtN+' simbol':'')+(MT.base&&MT.base()?' · MT5 '+(MT.ws&&MT.ws.readyState===1?'●':'○')+(F.hp?' · '+F.hp:''):'');
-  if(age>2e4&&t1list().length)connect((F.ex+1)%EX.length);
+  const T=t1list(),nw=Date.now(),lv=T.filter(s=>M[s]&&nw-(M[s].xt||0)<15e3).length,ex=T.length,mtN=list().filter(s=>M[s]&&mtFresh(M[s])).length,nm=[...new Set(T.filter(s=>!F.gu[s]).map(s=>EX[F.as[s]==null?ORD[0]:F.as[s]].n))].join(' + ');
+  g('fpSt').textContent=(ex?(nm||'tidak ada sumber')+' · '+lv+'/'+ex+(lv?' LIVE':' · menunggu data'):'bursa tidak dipakai')+(mtN?' · MT5 Finex trade '+mtN+' simbol':'')+(MT.base&&MT.base()?' · MT5 '+(MT.ws&&MT.ws.readyState===1?'●':'○')+(F.hp?' · '+F.hp:''):'');
+  watch();
+  {const e=Object.keys(F.dg).filter(k=>F.dg[k].err&&nw-F.dg[k].at<6e4).map(k=>{const[i,s]=k.split('|');return EX[i].n+(s?' '+s:'')+': '+F.dg[k].err});g('fpDg').textContent=e.length&&lv<ex?'Diagnosa feeder: '+e.slice(0,4).join(' · '):''}
 }
 const list=()=>{const a=g('fpL').value.toUpperCase().split(/[\s,]+/).filter(Boolean);if(g('fpF').checked)try{($('#wl').value||'').split(/[\s,]+/).forEach(x=>x&&a.push(x.toUpperCase()))}catch(e){}return[...new Set(a)].filter(x=>/^[A-Z0-9]{2,10}\/[A-Z]{3}$/.test(x)).slice(0,24)};
 const t1list=()=>list().filter(t1).filter(s=>!(M[s]&&mtFresh(M[s]))).slice(0,10);
 /* ---- transport: WS bursa -> REST bursa lewat _J (Worker Anda dipakai otomatis) ---- */
 const sellN=(x,y)=>x===y;
+const GC={'XAU/USD':['XAUT_USDT','XAU_USDT']};
 const EX=[
  {n:'Binance WS',open(a){const q=t=>a.map(s=>key(s).toLowerCase()+'@'+t).join('/'),h=e=>{const x=JSON.parse(e.data).data;if(!x)return;const s=x.s.replace(/USDT$/,'/USD');x.e==='aggTrade'?(onTrade(s,+x.p,+x.q,x.m,x.T),M[s].src='Binance WS'):onBook(s,x.b,x.B,x.a,x.A)};
    return[['market','aggTrade'],['public','bookTicker']].map(([r,t])=>{const w=new WebSocket(`wss://fstream.binance.com/${r}/stream?streams=${q(t)}`);w.onmessage=h;return w})}},
@@ -8349,13 +8378,41 @@ const EX=[
  {n:'Bybit REST (Worker)',poll:async s=>{const b=key(s),[tr,bk]=await Promise.all([_J(`https://api.bybit.com/v5/market/recent-trade?category=linear&symbol=${b}&limit=1000`),_J(`https://api.bybit.com/v5/market/tickers?category=linear&symbol=${b}`)]);
    const k=bk.result.list[0];onBook(s,k.bid1Price,k.bid1Size,k.ask1Price,k.ask1Size);const l=tr.result.list.slice().reverse(),la=F.seen[s]||0;l.forEach(x=>{if(+x.time>la){onTrade(s,+x.price,+x.size,x.side==='Sell',+x.time);F.seen[s]=Math.max(F.seen[s]||0,+x.time)}})}},
  {n:'OKX REST (Worker)',poll:async s=>{const id=s.replace('/USD','-USDT-SWAP'),[tr,bk]=await Promise.all([_J(`https://www.okx.com/api/v5/market/trades?instId=${id}&limit=500`),_J(`https://www.okx.com/api/v5/market/books?instId=${id}&sz=1`)]);
-   const k=bk.data[0];onBook(s,k.bids[0][0],k.bids[0][1],k.asks[0][0],k.asks[0][1]);tr.data.slice().reverse().forEach(x=>{if(+x.ts>(F.seen[s]||0)){onTrade(s,+x.px,+x.sz,x.side==='sell',+x.ts);F.seen[s]=+x.ts}})}}];
-function close(){F.ws.forEach(w=>{w.onmessage=w.onopen=null;try{w.close()}catch(e){}});F.ws=[];clearInterval(F.rp)}
-function connect(i){close();F.ex=i;F.last=0;F.since=Date.now();F.seen={};
-  for(const s in M)if(!M[s].proxy&&!M[s].mt5)delete M[s];                          /* satuan volume beda per bursa: mulai bersih */
-  const a=t1list(),e=EX[i];if(!a.length)return;
-  if(e.open){try{F.ws=e.open(a)}catch(x){}}
-  else{let n=0;const run=async()=>{const s=a[n++%a.length];try{await e.poll(s);M[s]&&(M[s].src=e.n)}catch(x){}};run();F.rp=setInterval(run,Math.max(400,2e3/a.length))}}
+   const k=bk.data[0];onBook(s,k.bids[0][0],k.bids[0][1],k.asks[0][0],k.asks[0][1]);tr.data.slice().reverse().forEach(x=>{if(+x.ts>(F.seen[s]||0)){onTrade(s,+x.px,+x.sz,x.side==='sell',+x.ts);F.seen[s]=+x.ts}})}},
+ {n:'Gate.io REST',poll:async s=>{F.gc=F.gc||{};const L=GC[s],c=F.gc[s]||(L?L[0]:s.replace('/USD','')+'_USDT'),id=F.seen[s];
+   try{const[tr,bk]=await Promise.all([_J('https://api.gateio.ws/api/v4/futures/usdt/trades?contract='+c+'&limit=1000'),_J('https://api.gateio.ws/api/v4/futures/usdt/order_book?contract='+c+'&limit=1')]);
+    if(bk&&bk.bids&&bk.bids[0]&&bk.asks&&bk.asks[0])onBook(s,bk.bids[0].p,bk.bids[0].s,bk.asks[0].p,bk.asks[0].s);
+    (tr||[]).slice().sort((x,y)=>x.id-y.id).forEach(x=>{if(id&&x.id<=id)return;if(!id&&Date.now()-x.create_time_ms>6e4)return;onTrade(s,+x.price,Math.abs(+x.size),+x.size<0,x.create_time_ms);F.seen[s]=Math.max(F.seen[s]||0,x.id)})}
+   catch(e){if(L){F.gc[s]=L[(L.indexOf(c)+1)%L.length]}throw e}}}];
+/* Urutan sumber per simbol: WS bursa dulu, lalu Gate.io, lalu REST (Worker). Tiap simbol dilayani sumber yang BENAR-BENAR mengirim transaksinya; bila satu sumber diam/terblokir hanya simbol itu yang pindah. */
+const ORD=[0,1,2,6,3,4,5];
+function dg(i,err,s){const k=i+'|'+(s||''),d=F.dg[k]||(F.dg[k]={});d.err=err;d.at=Date.now()}
+function close(){F.cn.forEach(c=>{c.ws.forEach(w=>{w.onmessage=w.onopen=w.onerror=w.onclose=null;try{w.close()}catch(e){}});clearInterval(c.rp)});F.cn=[];F.ws=[]}
+function reset(){F.as={};F.at={};F.tried={};F.gu={};F.dg={};F.seen={};F.last=0;F.since=Date.now();F.sg=null;for(const s in M)if(!M[s].proxy&&!M[s].mt5)delete M[s]}   /* satuan volume beda per bursa: mulai bersih */
+function open(){
+  close();const by={},now=Date.now();
+  t1list().forEach(s=>{if(F.gu[s])return;if(F.as[s]==null){F.as[s]=ORD[0];F.at[s]=now}(by[F.as[s]]=by[F.as[s]]||[]).push(s)});
+  for(const k in by){const i=+k,a=by[k],e=EX[i],c={i,ws:[],rp:0};F.cn.push(c);
+    if(e.open){try{c.ws=e.open(a)}catch(x){dg(i,'gagal membuka koneksi');continue}
+      c.ws.forEach(w=>{w.onerror=()=>dg(i,'koneksi WS gagal atau terblokir jaringan');w.onclose=()=>{if(F.cn.includes(c))dg(i,'koneksi WS terputus')}});F.ws.push(...c.ws)}
+    else{let n=0;const run=async()=>{const s=a[n++%a.length];try{await e.poll(s);if(M[s]&&F.as[s]===i)M[s].src=e.n;dg(i,'',s)}catch(x){dg(i,x&&x.http?'HTTP '+x.http+' '+(x.body||''):'jaringan/CORS ditolak',s)}};run();c.rp=setInterval(run,Math.max(400,2e3/a.length))}}
+}
+function watch(){
+  const now=Date.now();
+  for(const s of t1list()){
+    if(F.gu[s]){if(now-F.gu[s]>6e5){F.gu[s]=0;F.tried[s]=0;F.as[s]=ORD[0];F.at[s]=now;F.dirty=true}continue}
+    if(F.as[s]==null){F.as[s]=ORD[0];F.at[s]=now;F.dirty=true;continue}
+    const m=M[s],i=F.as[s],d1=F.dg[i+'|'+s],d2=F.dg[i+'|'],bad=[d1,d2].some(d=>d&&d.err&&now-d.at<2e4),had=!!(m&&m.xt>(F.at[s]||0)),last=Math.max(m&&m.xt||0,F.at[s]||0);
+    if(had){if(bad&&now-last>8e3&&now-(F.ro||0)>8e3)F.dirty=true;if(now-last<3e5)continue}   /* pernah mengalir: sambung ulang, jangan pindah sumber hanya karena sepi sebentar */
+    else if(now-last<=(bad?4e3:25e3))continue;
+    if((F.tried[s]||0)+1>=ORD.length&&!(m&&m.xt)){F.gu[s]=now;F.dirty=true;continue}
+    F.as[s]=ORD[(ORD.indexOf(i)+1)%ORD.length];F.at[s]=now;F.tried[s]=(F.tried[s]||0)+1;delete F.seen[s];if(m&&!m.proxy&&!m.mt5)delete M[s];F.dirty=true}
+  if(F.dirty&&now-(F.ro||0)>2e3){F.dirty=false;F.ro=now;open()}
+}
+function emptyMsg(s){
+  if(!t1(s))return 'belum ada data transaksi dari feeder ini · FX/indeks: hanya tick MT5/Deriv bila tersambung';
+  if(F.gu[s])return 'tidak ada transaksi dari '+ORD.length+' sumber yang dicoba: simbol ini tidak tersedia di perpetual bursa yang terjangkau dari jaringan ini (coba Worker atau MT5 Bridge)';
+  const i=F.as[s];return 'belum ada data transaksi dari '+(i!=null?EX[i].n:'feeder')+(F.tried[s]?' · sudah mencoba '+F.tried[s]+' sumber lain':'')}
 /* ---- aliran MT5 (EA r4 -> bridge 1.4): tick transaksi bervolume + DOM bila broker menyediakan ---- */
 F.cu={};F.hp=null;
 function mtFlow(j){
@@ -8393,7 +8450,7 @@ async function basis(){for(const s of list()){const m=M[s];if(!m||!m.px)continue
   try{const e=await MT.res(s),w=e&&MT.px[e.s];if(w&&Date.now()-w.at<8e3&&!m.proxy){const b=(w.b+w.a)/2-m.px;m.bas=m.bas==null||m.bsrc!=='MT5 live'?b:m.bas*.9+b*.1;m.bsrc='MT5 live';continue}if(m.proxy){m.bas=0;m.bsrc='MT5 langsung';continue}}catch(x){}
   try{const o=bkoOff(s);if(o){m.bas=o;m.bsrc='kalibrasi manual';continue}}catch(x){}
   m.bas=0;m.bsrc=m.proxy?'feed langsung':'BELUM dikalibrasi'}}
-function start(){F.on=true;connect(0);clearInterval(F.t);clearInterval(F.p);clearInterval(F.b);F.t=setInterval(render,2000);F.b=setInterval(()=>{wireTicks();basis();bridgeInfo()},5000);wireTicks();bridgeInfo();
+function start(){F.on=true;reset();open();clearInterval(F.t);clearInterval(F.p);clearInterval(F.b);F.t=setInterval(render,2000);F.b=setInterval(()=>{wireTicks();basis();bridgeInfo()},5000);wireTicks();bridgeInfo();
   F.p=setInterval(()=>F.ws.forEach(w=>{if(w.ping&&w.readyState===1)w.send(w.ping)}),2e4)}
 function stop(){F.on=false;close();clearInterval(F.t);clearInterval(F.p);clearInterval(F.b);g('fpSt').textContent='berhenti'}
 function mount(){
@@ -8403,13 +8460,104 @@ function mount(){
   <label class="chk"><input id="fpF" type="checkbox" checked> + watchlist Screener</label>
   ${n('fpR','Trade/Book ≥',5)}${n('fpV','Vol × median ≥',4)}${n('fpT','Sentuhan ≥',2)}${n('fpW','Jendela mnt',30)}${n('fpC','Konfirmasi SMC/CRT/BB ≥',0)}
   <button class="primary" id="fpGo">Mulai ulang</button><button id="fpX">Stop</button><span class="badge" id="fpSt">menyambung</span></div>
-  <div style="overflow-x:auto"><table id="fpT_"></table></div><div class="hint" id="fpStat"></div>
+  <div style="overflow-x:auto"><table id="fpT_"></table></div><div class="hint" id="fpStat"></div><div class="hint warn" id="fpDg"></div>
   <div class="hint"><b>Footprint asli</b> (lot beli/jual agresif + ukuran book) dipakai dari <b>MT5 Finex bila broker mengirimnya</b> (EA r4 + bridge 1.4 mendeteksi otomatis; baris status menampilkan jumlah simbol dengan tick transaksi/DOM). Bila Finex hanya quote-only, emas/perak/kripto dibaca dari perpetual bursa (WS, lalu REST lewat Worker Anda bila diblokir), lalu <b>level digeser ke harga MT5 Finex</b> memakai basis live (MT5 tersambung) atau Kalibrasi manual. Tanpa keduanya kolom basis tertulis BELUM dikalibrasi: cek harga MT5 sebelum entry. Pair FX/indeks tidak punya lot di feeder mana pun: hanya <b>proxy tick</b> (MT5/Deriv), tidak pernah disebut iceberg, dan baru berbunyi bila ada konfirmasi SMC/CRT/BB. Pemanasan ±5 menit, halaman tetap terbuka. Ambang awal belum teruji; nilai dari Uji maju.</div>`;
   box.parentNode.insertBefore(c,box);g('fpGo').onclick=start;g('fpX').onclick=stop;
   c.addEventListener('click',e=>{const r=e.target.closest('[data-fp]');if(r)try{chartTo(r.dataset.fp,'5m','scanner')}catch(x){}});
   start();
 }
-window.FPD={F,onTrade,onBook,detect,M,tickIn,mount,EX,mtFlow};
+window.FPD={F,onTrade,onBook,detect,M,tickIn,mount,EX,mtFlow,render,watch,open};
+mount();
+})();
+</script>
+<style id="fp-mg-css">
+#fpCard .fpw{max-height:240px;overflow:auto;border:1px solid var(--line,#1d2842);border-radius:8px}
+#fpCard table{font-size:12px;width:100%;border-collapse:collapse}
+#fpCard th,#fpCard td{padding:4px 8px;white-space:nowrap;text-align:left}
+#fpCard th{position:sticky;top:0;background:var(--panel2,#131b2b);z-index:1}
+#fpCard .fpst{max-width:170px;overflow:hidden;text-overflow:ellipsis}
+#fpCard .fpmu,#mgCard .mgmu{color:var(--mut,#8896b3);font-size:12px}
+#fpCard .fpe td{white-space:normal;color:var(--mut,#8896b3)}
+#fpCard details.fpcfg,#mgCard details.fpcfg{margin:6px 0}
+#fpCard summary,#mgCard summary{cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#fpCard .hint{font-size:12px}
+#mgCard .mgg{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:3px 14px;font-size:12px;margin:6px 0}
+#mgCard .mgg div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mgCard .mgp{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0}
+#mgCard .mgp input{width:150px}
+#mgCard .mgn{font-size:12px;margin:4px 0}
+#fpCard summary::after,#mgCard summary::after{content:'▾';margin-left:auto;color:var(--mut,#8896b3)}
+#fpCard details:not([open])>summary::after,#mgCard details:not([open])>summary::after{content:'▸'}
+html body #fpCard.col>details,html body #mgCard.col>details{display:block!important}
+</style>
+<script id="momentum-guide">
+/* Momentum Alert Guide: penilaian kualitas momentum + paritas harga broker. Lapisan tambahan: gerbang LAYAK dan alert yang sudah ada tidak diubah. Ambang awal belum teruji: nilai lewat forward test. */
+(function(){'use strict';
+const g=id=>document.getElementById(id),ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}return null};
+const TH={leg:2,ext:5,par:.10,age:30,win:12,gap:45,cap:6},RK={'TIDAK ADA':0,WATCH:1,SIAGA:2,LAYAK:3},MG={par:null,lv:{},sent:{},at:{}};
+try{Object.assign(MG.sent,JSON.parse(ls('mgSent')||'{}'))}catch(e){}
+const atr=(c,n)=>{let s=0,k=0;for(let i=Math.max(1,c.length-n);i<c.length;i++){s+=Math.max(c[i].h-c[i].l,Math.abs(c[i].h-c[i-1].c),Math.abs(c[i].l-c[i-1].c));k++}return k?s/k:0};
+const er=(c,n)=>{const w=c.slice(-n-1);let p=0;for(let i=1;i<w.length;i++)p+=Math.abs(w[i].c-w[i-1].c);return p?Math.abs(w[w.length-1].c-w[0].c)/p:0};
+function run(c,d){const w=c.slice(-TH.win);let mn=d*w[0].c,mo=w[0].c,best=0,bo=w[0].c;for(const x of w){const v=d*x.c;if(v<mn){mn=v;mo=x.c}if(v-mn>best){best=v-mn;bo=mo}}return{r:best,o:bo}}
+function evalNow(){
+  const sym=S.sym,all=S.candles;
+  if(!sym||S.demo||S.noData||!all||all.length<40)return{na:'Belum ada data live di chart ini.'};
+  const c=all.slice(0,-1),a=atr(c,14),px=all[all.length-1].c;if(!(a>0))return{na:'ATR belum tersedia.'};
+  const tf=($('#tf')||{}).value||'',src=S.ckSrc||'',I=INFO(sym,px),cls=I.cls,sg=S.sig||{},plan=sg.entry!=null&&sg.dir?sg:null,
+    U=run(c,1),D=run(c,-1),d=U.r>=D.r?1:-1,L=d>0?U:D,E=er(c,20),ext=d*(px-L.o)/a,R=plan?Math.abs(plan.entry-plan.sl):1.5*a,step=c[c.length-1].t-c[c.length-2].t,
+    mt=/MT5/i.test(src),need=/^(fx|metal)$/.test(cls)&&!mt,erMin=typeof CH_ER==='number'?CH_ER:.3,pd=S.A&&S.A.pd?S.A.pd.pct:null,dep=pd==null?null:(d>0?pd:1-pd),
+    w=window.__R50&&window.__R50.wAt?window.__R50.wAt(sym,Date.now()):null,um=new Date().getUTCHours()*60+new Date().getUTCMinutes(),
+    nw=String(($('#news')||{}).value||'').split(/[\s,;]+/).some(x=>/^\d{1,2}:\d{2}$/.test(x)&&Math.abs(+x.split(':')[0]*60+ +x.split(':')[1]-um)<=45);
+  let par={ok:true,t:mt?'MT5 langsung':'tidak diperlukan'},shift=0;
+  if(need){const p=MG.par&&MG.par.sym===sym&&Date.now()-MG.par.t<TH.age*6e4?MG.par:null;
+    if(!p)par={ok:null,t:'belum dicek (isi harga Finex di bawah)'};else{shift=p.diff;par={ok:Math.abs(p.diff)<=TH.par*R,t:'selisih '+p.diff.toFixed(2)+' = '+Math.round(Math.abs(p.diff)/R*100)+'% jarak SL (batas '+TH.par*100+'%)'}}}
+  let fpg={k:'Footprint searah',ok:null,t:'belum ada data transaksi dari feeder'};
+  try{const FP=window.FPD,m=FP&&FP.M[sym],x=m&&FP.detect(sym);if(x&&x.d)fpg={k:'Footprint searah',ok:x.d===d?(x.ok?true:null):false,t:(x.d>0?'BUY ':'SELL ')+x.st+(x.d===d?'':' (berlawanan: tahan alert LAYAK)')};else if(m&&m.d)fpg={k:'Footprint searah',ok:null,t:'delta '+m.d.toPrecision(3)+(m.d*d>0?' searah':' berlawanan')+', belum ada pola iceberg/absorpsi'}}catch(x){}
+  const G=[
+    {k:'Arah selaras TF atas',ok:S.htfTrend==null?null:S.htfTrend===d,t:S.htfTrend==null?'TF atas tidak aktif':'TF atas '+(S.htfTrend>0?'naik':S.htfTrend<0?'turun':'netral')+' vs momentum '+(d>0?'naik':'turun')},
+    {k:'Efisiensi gerak (ER 20)',ok:E>=erMin,t:E.toFixed(2)+' (min '+erMin+')'+(E<erMin?': chop, bukan momentum':'')},
+    {k:'Impuls cukup kuat',ok:L.r/a>=TH.leg,t:(L.r/a).toFixed(1)+' ATR dalam '+TH.win+' candle (min '+TH.leg+')'},
+    {k:'Tidak mengejar harga',ok:ext<=TH.ext,t:ext.toFixed(1)+' ATR dari asal impuls (maks '+TH.ext+')'+(ext>TH.ext?': tunggu pullback':'')},
+    {k:'Lokasi premium/diskon',ok:dep==null?null:dep<=.55,t:dep==null?'tidak tersedia':Math.round((pd)*100)+'% range'+(dep>.55?(d>0?': terlalu mahal untuk BUY':': terlalu murah untuk SELL'):'')},
+    {k:'Sesi aktif',ok:w==null?null:w>=45,t:w==null?'tidak tersedia':'bobot '+w+'/100 (min 45)'},
+    {k:'Jauh dari berita',ok:!nw,t:nw?'kurang dari 45 menit dari jadwal berita':'aman'},
+    {k:'Biaya spread',ok:I.spr>0?I.spr<=.1*R:null,t:I.spr>0?'spread '+I.spr+' = '+Math.round(I.spr/R*100)+'% SL (maks 10%)':'spread belum diisi'},
+    {k:'Pasar buka, data segar',ok:mkt(sym).open&&Date.now()-all[all.length-1].t<3*step+6e4,t:mkt(sym).open?'candle terakhir '+Math.round((Date.now()-all[all.length-1].t)/6e4)+' mnt lalu':'pasar tutup'},
+    {k:'Paritas harga broker',ok:par.ok,t:par.t},fpg];
+  const okk=x=>x.ok===true,struct=G.slice(0,9).every(okk),zone=!!(plan&&plan.dir===d&&(plan.inZone||plan.tapped)&&(plan.react||plan.conf===true)&&(typeof tierOK==='function'?tierOK(plan):!!(plan.verified||plan.tier==='B'))),conflict=!!(plan&&plan.dir!==d);
+  let lvl='TIDAK ADA';if(L.r/a>=1)lvl='WATCH';
+  if(struct&&!conflict)lvl='SIAGA';
+  if(struct&&!conflict&&par.ok===true&&zone&&fpg.ok!==false)lvl='LAYAK';
+  return{sym,tf,d,lvl,G,plan,conflict,zone,par,shift,px,a,src,trusted:mt||trust(sym,src),n:G.filter(okk).length}}
+const act={'TIDAK ADA':'Tidak ada momentum yang layak dikejar. Tidak ada alert.',WATCH:'Pantau saja. Belum ada gerbang yang cukup untuk alert.',SIAGA:'Momentum sehat. Tunggu pullback ke zona dan candle reaksi; jangan entry di garis zona.',LAYAK:'Semua gerbang lolos. Cek harga dan spread di MT5, lalu ikuti SL/TP rencana. Risiko maks 2% saldo.'};
+function paint(e){
+  const bd=g('mgBadge'),sm=g('mgSum'),body=g('mgBody');if(!bd)return;
+  if(e.na){bd.textContent='–';bd.className='badge';sm.textContent=e.na;body.innerHTML='';return}
+  bd.textContent=e.lvl;bd.className='badge '+(e.lvl==='LAYAK'?'up':e.lvl==='SIAGA'?'warn':'');
+  sm.textContent=e.sym+' '+e.tf+' · '+(e.d>0?'BUY':'SELL')+' · '+e.n+'/'+e.G.length+' gerbang · '+e.par.t;
+  const f=v=>fmt(v+e.shift,e.sym),pl=e.plan&&!e.conflict?`<div class="mgn">Rencana SMC ${e.plan.dir>0?'BUY':'SELL'}: entry ${f(e.plan.entry)} · SL ${f(e.plan.sl)} · TP1 ${f(e.plan.tp1)}${e.shift?' <span class="mgmu">(level sudah disetarakan ke harga Finex: '+(e.shift>0?'+':'')+e.shift.toFixed(2)+')</span>':''} · ${e.zone?'harga di zona + konfirmasi':'zona/konfirmasi belum terpenuhi'}</div>`:e.conflict?`<div class="mgn warn">Rencana SMC (${e.plan.dir>0?'BUY':'SELL'}) berlawanan dengan arah momentum (${e.d>0?'BUY':'SELL'}): tidak ada alert sampai searah.</div>`:'<div class="mgn mgmu">Belum ada rencana SMC pada chart ini.</div>';
+  body.innerHTML=`<div class="mgg">${e.G.map(x=>`<div class="${x.ok===true?'up':x.ok===false?'dn':'warn'}" title="${x.k}: ${x.t}">${x.ok===true?'✓':x.ok===false?'✗':'–'} ${x.k} · <span class="mgmu">${x.t}</span></div>`).join('')}</div>${pl}<div class="mgn"><b>${act[e.lvl]}</b>${e.lvl!=='LAYAK'&&!e.trusted&&e.par.ok!==true?' Sumber ini bukan MT5: alert tertinggi tetap level pantau sampai harga Finex dicek.':''}</div>`}
+function notify(e){
+  try{const ck=$('#alerts');if(!ck||!ck.checked||e.na)return;
+    const key=e.sym+'|'+e.d,prev=MG.lv[key]||0,cur=RK[e.lvl],now=Date.now(),day=new Date().toISOString().slice(0,10);MG.lv[key]=cur;MG.lv[e.sym+'|'+(-e.d)]=0;
+    if(cur<2){if(prev>=2&&MG.at[key]){MG.at[key]=0;alarm(e.sym+' '+(e.d>0?'BUY':'SELL')+': alert momentum sebelumnya BATAL, gerbang tidak lagi terpenuhi. Jangan entry; amankan posisi yang sudah terbuka.','CANCEL')}return}
+    if(cur<=prev)return;const sk=key+'|'+e.lvl;if(MG.sent[sk]&&now-MG.sent[sk]<TH.gap*6e4)return;
+    let dc={};try{dc=JSON.parse(ls('mgDay')||'{}')}catch(x){}if(dc.d!==day)dc={d:day,n:0};if(dc.n>=TH.cap&&cur<3)return;
+    dc.n++;ls('mgDay',JSON.stringify(dc));MG.sent[sk]=now;MG.at[key]=1;for(const k in MG.sent)if(now-MG.sent[k]>864e5)delete MG.sent[k];ls('mgSent',JSON.stringify(MG.sent));
+    const f=v=>fmt(v+e.shift,e.sym),p=e.plan,wr=e.trusted?'':'⚠ Sumber bukan MT5 langsung ('+e.par.t+'). ',
+      msg=wr+'MOMENTUM '+e.lvl+' '+e.sym+' '+e.tf+' '+(e.d>0?'BUY':'SELL')+' · '+e.n+'/'+e.G.length+' gerbang'+(cur>=3&&p?' · zona '+f(p.entry)+' SL '+f(p.sl)+' TP1 '+f(p.tp1)+'. Cek harga dan spread di MT5 sebelum entry.':'. Tunggu pullback ke zona dan candle reaksi, jangan kejar harga.');
+    alarm(msg,cur>=3&&e.trusted?'ENTRY':'PRE')}catch(x){try{__elog(x)}catch(_){}}}
+function tick(){try{const e=evalNow();paint(e);notify(e)}catch(x){try{__elog(x)}catch(_){}}}
+function mount(){
+  const fp=g('fpCard')||(g('scan')&&g('scan').closest('.card'));if(!fp)return;const c=document.createElement('div');c.className='card';c.id='mgCard';
+  c.innerHTML=`<details id="mgDet" open><summary><h3 style="margin:0">Momentum Alert Guide</h3><span class="badge" id="mgBadge">–</span><span class="mgmu" id="mgSum">menunggu data</span></summary><div id="mgBody"></div>
+  <div class="mgp"><input id="mgPx" inputmode="decimal" autocomplete="off" placeholder="Harga Finex sekarang"><button id="mgChk">Cek selisih</button><button id="mgCal" title="Memakai tombol Kalibrasi broker yang sudah ada">Kalibrasi</button><span class="mgmu" id="mgMsg"></span></div>
+  <details class="fpcfg"><summary>Cara kerja</summary><div class="hint">Panel ini menilai kualitas momentum dan tidak menggantikan gerbang LAYAK. Alert berbunyi hanya saat naik level: SIAGA (momentum sehat, tunggu pullback) dan LAYAK (zona, konfirmasi, dan harga broker lolos). Jeda ${TH.gap} menit per simbol/arah/level, maksimal ${TH.cap} alert SIAGA per hari, dan alert BATAL dikirim bila gerbang gugur. Selisih harga Finex dibandingkan dengan harga feed saat ini; hasilnya berlaku ${TH.age} menit. Penutupan bisa cocok tetapi ekor candle antar-feed tetap bisa beda beberapa poin, jadi beri ruang pada SL. Ambang belum teruji dan bukan jaminan profit.</div></details></details>`;
+  fp.parentNode.insertBefore(c,fp);
+  g('mgChk').onclick=()=>{const v=parseFloat(String(g('mgPx').value).replace(',','.')),px=S.candles&&S.candles.length?S.candles[S.candles.length-1].c:null;if(!(v>0&&px&&S.sym)){g('mgMsg').textContent='Isi harga Finex dan pastikan chart termuat.';return}
+    MG.par={sym:S.sym,diff:v-px,t:Date.now()};g('mgMsg').textContent='Selisih '+(v-px).toFixed(2)+' (Finex − feed)';tick()};
+  g('mgCal').onclick=()=>{const v=g('mgPx').value;if(!v){g('mgMsg').textContent='Isi harga Finex dulu.';return}const b=$('#bkPx'),k=$('#bkCal');if(b&&k){b.value=v;MG.par=null;k.click();g('mgMsg').textContent='Kalibrasi dikirim; chart dimuat ulang. Cek selisih lagi.'}};
+  setInterval(tick,4000);setTimeout(tick,1500)}
 mount();
 })();
 </script>
