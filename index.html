@@ -2,8 +2,31 @@
 <html lang="id">
 <head>
 <meta name="smc-hardening" content="v1">
-<meta name="smc-build" content="eva4-fvg-seq-1-polish-1-amdvp-7-valid-pre-2-pro-1">
+<meta name="smc-build" content="eva4-fvg-seq-1-polish-1-amdvp-7-valid-pre-1">
 <script>window.__E=[];window.__elog=function(e){try{var m=String(e&&e.message||e).slice(0,160),f=null;for(var i=0;i<__E.length;i++)if(__E[i].m===m)f=__E[i];if(f){f.c++}else if(__E.length<200)__E.push({t:Date.now(),m:m,c:1})}catch(_){__elog(_)}};addEventListener('error',function(v){__elog(v.error||v.message)});addEventListener('unhandledrejection',function(v){__elog(v.reason)});</script>
+<script id="eva9-governor">
+/* EVA9 · Ringan: (1) timer berat diperlambat otomatis, (2) MutationObserver digabung, (3) penanda boot chart. Tidak mengubah logika analisis. */
+(function(){'use strict';
+var W=window,SI=W.setInterval,MO=W.MutationObserver,pf=performance;
+try{document.documentElement.classList.add('eva-boot')}catch(e){}
+/* 1 · timer adaptif: hanya yang MAHAL yang dijarangkan (maks 4x). Saat tab tersembunyi tidak disentuh agar alert tetap jalan. */
+W.setInterval=function(fn,ms){
+ if(typeof fn!=='function'||!(ms>=300))return SI.apply(W,arguments);
+ var ex=[].slice.call(arguments,2),cost=0,skip=0;
+ return SI.call(W,function(){
+  if(document.hidden){skip=0;return fn.apply(this,ex)}
+  if(skip>0){skip--;return}
+  var t0=pf.now();
+  try{return fn.apply(this,ex)}
+  finally{var d=pf.now()-t0;cost=cost?cost*.7+d*.3:d;var f=Math.min(4,Math.ceil(cost/(ms*.025)));skip=f>1?f-1:0}
+ },ms);
+};
+/* 2 · gabungkan rentetan mutasi DOM menjadi satu panggilan (maks ~7x/detik) */
+if(MO){var NM=function(cb){var q=[],tm=0,mo=new MO(function(r){q.push.apply(q,r);if(tm)return;tm=setTimeout(function(){tm=0;var a=q;q=[];try{cb.call(mo,a,mo)}catch(e){try{__elog(e)}catch(_){}}},140)});return mo};NM.prototype=MO.prototype;W.MutationObserver=NM}
+/* 3 · penanda: chart sudah punya data -> lepas kerangka loading */
+var n=0,iv=SI.call(W,function(){n++;try{if((typeof S!=='undefined'&&S&&S.candles&&S.candles.length>1)||n>40){document.documentElement.classList.remove('eva-boot');clearInterval(iv)}}catch(e){if(n>40){document.documentElement.classList.remove('eva-boot');clearInterval(iv)}}},250);
+})();
+</script>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; worker-src 'self'; style-src 'self' 'unsafe-inline' https:; font-src https: data:; img-src 'self' data: https: blob:; connect-src * data: blob:; manifest-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -388,6 +411,41 @@ tbody tr:hover{background:rgba(91,140,255,.08)}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:ital,wght@0,500;0,600;1,500&display=swap">
+<style id="eva9-lite">
+/* ===== A · RINGAN: blur/backdrop dan animasi masuk dimatikan (tampilan nyaris identik, jauh lebih ringan di GPU laptop) ===== */
+html body:not(#_) header,html body:not(#_) #qn,html body:not(#_) #mbar,html body:not(#_) #tabs,html body:not(#_) #zctl,html body:not(#_) #zctl button,html body:not(#_) #toast,html body:not(#_) #dkM,html body:not(#_) #pgBar,html body:not(#_) #aclPop,html body:not(#_) #upScrim,html body:not(#_) #dr .bk{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html body:not(#_) header{background:rgba(8,12,20,.97)!important}
+html body:not(#_) #qn{background:rgba(7,10,17,.97)!important}
+html body:not(#_) #zctl{background:rgba(8,12,20,.9)!important}
+html body:not(#_) .card{animation:none!important}
+html body:not(#_) aside>.card{content-visibility:auto;contain-intrinsic-size:auto 260px}
+html body:not(#_) .chartwrap{background:#0b0f17}
+/* kerangka loading chart: tanpa teks, hilang begitu candle pertama masuk */
+@keyframes evaSh{0%{background-position:200% 0}100%{background-position:-200% 0}}
+html.eva-boot .chartwrap::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;background:linear-gradient(110deg,transparent 30%,rgba(120,150,255,.07) 50%,transparent 70%);background-size:200% 100%;animation:evaSh 1.4s linear infinite}
+@media (prefers-reduced-motion:reduce){html.eva-boot .chartwrap::after{animation:none}}
+/* ===== B · CHART PERTAMA DI ATAS (HP & tablet, mode tab) ===== */
+@media (max-width:1000px){
+ html body:not(#_){display:flex!important;flex-direction:column;padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))}
+ html body:not(#_)>*{min-width:0;max-width:100%}
+ html body:not(#_)>main,html body:not(#_)>main>section{display:contents!important}
+ html body:not(#_)>main>aside{display:block!important;margin:0 6px}
+ html body:not(#_)>main>section>*{margin-left:6px;margin-right:6px}
+ html body:not(#_) .chartbox{order:-30;margin:calc(env(safe-area-inset-top,0px) + 4px) 6px 6px}
+ html body:not(#_) #mbar{order:-29}
+ html body:not(#_) #qb{order:-28}
+ html body:not(#_)>header{order:-27;position:static!important}
+ html body:not(#_) .chartwrap{height:calc(100vh - 236px);height:calc(100dvh - 236px - env(safe-area-inset-top,0px));min-height:300px}
+ html body:not(#_) .chartbox:not(.fs){display:flex!important;flex-direction:column}
+ html body:not(#_) .chartbox:not(.fs)>*{order:1}
+ html body:not(#_) .chartbox:not(.fs)>#spWrap,html body:not(#_) .chartbox:not(.fs)>.chartwrap{order:0}
+ html body:not(#_) .chartbox:not(.fs)>.layers{order:2}
+ html body:not(#_) .chartbox:not(.fs)>#dmB{order:3;margin:8px 8px 4px}
+ html body:not(#_) .chartbox.fs{order:0;margin:0}
+ html body:not(#_) .chartbox.fs .chartwrap{height:auto;min-height:0;flex:1 1 auto}
+}
+@media (max-width:1000px) and (orientation:landscape) and (max-height:500px){html body:not(#_) .chartwrap{height:80vh;height:80dvh;min-height:220px}}
+</style>
 </head>
 <body>
 <header>
@@ -1750,7 +1808,7 @@ function stampSrc(){try{const c=S.candles;if(!c||!c.length||S.noData)return;cons
   ctx.save();ctx.font='600 10px system-ui,sans-serif';ctx.textAlign='left';const thin=!/MT5/i.test(t)&&!S.demo&&/^(fx|metal)$/.test((INFO(S.sym||'',lb.c)||{}).cls||''),bo=thin?bkoGet(S.sym):null,wt=thin?(bo?' · kalibrasi broker '+(bo.o>=0?'+':'')+(Math.abs(bo.o)<1?bo.o.toFixed(5):bo.o.toFixed(2)):' · ⚠ bukan harga broker, belum dikalibrasi (bisa beda beberapa pip)'):'';ctx.fillStyle=S.demo?'#ef5350':thin&&!bo?'#ffb74d':'#7d8a9c';ctx.fillText(t+wt+' · fetched '+new Date().toISOString().slice(11,16)+'Z',8,Hh-6);if(!S.demo&&!trust(S.sym,t)){ctx.fillStyle='#ef5350';ctx.font='700 13px system-ui,sans-serif';ctx.fillText('⚠ BUKAN HARGA BROKER: jangan dipakai untuk entry',8,16)}ctx.restore()}catch(e){__elog(e)}}
 const _drawR14=draw;draw=function(){_drawR14.apply(this,arguments);stampSrc()};
 function resize(){
-  const r=cv.parentElement.getBoundingClientRect();dpr=Math.min(window.devicePixelRatio||1,3);
+  const r=cv.parentElement.getBoundingClientRect();dpr=Math.min(window.devicePixelRatio||1,2);
   cv.width=r.width*dpr;cv.height=r.height*dpr;cv.style.width=r.width+'px';cv.style.height=r.height+'px';W=r.width;Hh=r.height;draw();
 }
 window.addEventListener('resize',resize);
@@ -3706,7 +3764,7 @@ function lvEnsure(){
   lvTimers();
 }
 function lvTimers(){
-  if(!LVC.tm){LVC.tm=setInterval(()=>{Object.values(LVS).forEach(lvEval)},500);LVC.pt=setInterval(lvPollLoop,1500);LVC.rt=setInterval(lvRetryLoop,6000);
+  if(!LVC.tm){LVC.tm=setInterval(()=>{Object.values(LVS).forEach(lvEval)},1000);LVC.pt=setInterval(lvPollLoop,1500);LVC.rt=setInterval(lvRetryLoop,6000);
     TS.onTick=(s,p,ms)=>{const E=LVS[s];if(E&&E.ready)lvTick(E,/MT5/i.test(String(E.feed||''))?p:p+bkoOff(s),ms)}}
 }
 function lvDrop(sym){
@@ -3763,7 +3821,17 @@ function lvChart(E){
     lvDraw();
   }catch(e){__elog(e)}
 }
-function lvDraw(){if(!LVC.raf)LVC.raf=requestAnimationFrame(()=>{LVC.raf=0;try{draw()}catch(e){__elog(e)}})}
+var __lvT=0,__lvLast=0,__lvCost=4,__lvDirty=0;
+function lvDraw(){if(LVC.raf||__lvT)return;
+  const gap=Math.max(110,__lvCost*9),wait=Math.max(0,gap-(performance.now()-__lvLast));
+  __lvT=setTimeout(()=>{__lvT=0;if(LVC.raf)return;
+    LVC.raf=requestAnimationFrame(()=>{LVC.raf=0;
+      const cv=document.getElementById('cv');
+      if(document.hidden||!cv||!cv.getClientRects().length){__lvDirty=1;return}
+      __lvDirty=0;const t0=performance.now();
+      try{draw()}catch(e){__elog(e)}
+      __lvLast=performance.now();__lvCost=__lvCost*.7+(__lvLast-t0)*.3})},wait)}
+window.__lvRedraw=function(){if(__lvDirty)lvDraw()};
 function lvEval(E){
   if(!E.ready||E.busy||E.dead)return;
   const cl=!mkt(E.sym).open,st=lvStale({...E,closed:cl});
@@ -5632,7 +5700,7 @@ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){navigator.s
   if(T>=l.t+w){if(Date.now()-L.roll>5000){L.roll=Date.now();reload(true)}return}
   l.c=p;if(p>l.h)l.h=p;if(p<l.l)l.l=p;
   if(!L.draw)L.draw=setTimeout(()=>{L.draw=0;try{const prev=c.length>1?c[c.length-2].c:l.o,ch=prev?(p-prev)/prev*100:0;
-    px.innerHTML=fmt(p)+' <span class="'+(ch>=0?'up':'dn')+'" style="font-size:12px">'+(ch>=0?'+':'')+ch.toFixed(2)+'%</span>';draw();state()}catch(e){__elog(e)}},250)}
+    px.innerHTML=fmt(p)+' <span class="'+(ch>=0?'up':'dn')+'" style="font-size:12px">'+(ch>=0?'+':'')+ch.toFixed(2)+'%</span>';lvDraw();state()}catch(e){__elog(e)}},400)}
  function connect(){stop();
   /* catat sym/tf/kind SELALU (juga saat tidak streaming); kalau tidak, watchdog menganggap "berubah" tiap 1,5 dtk dan mereset timer polling */
   const s=sym(),t=$('#tf').value;L.sym=s;L.tf=t;L.kind=kind();L.cAt=Date.now();
@@ -8633,7 +8701,8 @@ function draw(){const p=perm(),tp=topic(),r=(a,b,c)=>'<div class="r"><span>'+a+'
  +'<p><small>Alert hanya berbunyi selama tab atau aplikasi ini terbuka dan tidak dibekukan browser. Untuk peringatan saat layar mati, pasang aplikasi ntfy di HP dan berlangganan ke topik di atas. Alert tidak menjamin hasil trading.</small></p>'
  +'<b>Riwayat alert terakhir</b><div class="hx">'+(hist.length?hist.slice().reverse().slice(0,30).map(h=>'<div><small>'+new Date(h.t).toLocaleTimeString()+'</small> <b>'+esc(h.a)+'</b><br>'+esc(h.m)+'</div>').join(''):'<small>Belum ada alert pada perangkat ini.</small>')+'</div></div>'}
 /* 3 · elemen mengambang tidak menutupi teks: menyingkir saat scroll dan saat drawer/modal terbuka */
-const fl=()=>[$('#viewSel'),...[...document.querySelectorAll('button')].filter(b=>b.textContent.trim()==='◆')].filter(Boolean).map(e=>{let x=e;while(x&&x!==document.body&&getComputedStyle(x).position!=='fixed')x=x.parentElement;return x&&x!==document.body?x:e});
+const fl0=()=>[$('#viewSel'),...[...document.querySelectorAll('button')].filter(b=>b.textContent.trim()==='◆')].filter(Boolean).map(e=>{let x=e;while(x&&x!==document.body&&getComputedStyle(x).position!=='fixed')x=x.parentElement;return x&&x!==document.body?x:e});
+let _flc=0,_flv=[];const fl=()=>{const n=Date.now();if(n-_flc>6000||_flv.some(e=>!e.isConnected)){_flc=n;_flv=fl0()}return _flv};
 let lsc=0;const busy=()=>document.body.classList.contains('up-open')||($('#dr')&&$('#dr').classList.contains('on'))||(P&&P.classList.contains('on'));
 addEventListener('scroll',()=>{lsc=Date.now();fl().forEach(e=>e.classList.add('fl-off'))},{passive:true});
 setInterval(()=>{try{const h=busy()||Date.now()-lsc<1000;fl().forEach(e=>e.classList.toggle('fl-off',!!h))}catch(e){E(e)}},900);
@@ -8641,7 +8710,7 @@ setInterval(()=>{try{const h=busy()||Date.now()-lsc<1000;fl().forEach(e=>e.class
 function a11y(){try{document.querySelectorAll('input:not([type=hidden]):not([aria-label]),select:not([aria-label]),textarea:not([aria-label])').forEach(f=>{if(f.title||(f.labels&&f.labels.length))return;let t='';const p=f.previousElementSibling;if(p)t=p.textContent;if(!t&&f.parentElement)t=[...f.parentElement.childNodes].filter(n=>n.nodeType===3).map(n=>n.nodeValue).join(' ');t=(t||f.placeholder||'').replace(/\s+/g,' ').trim().slice(0,60);f.setAttribute('aria-label',t||f.id||f.name||'input')});
  document.querySelectorAll('button:not([aria-label])').forEach(b=>{if(!(b.textContent||'').trim()&&!b.title)b.setAttribute('aria-label',b.id||'tombol')})}catch(e){E(e)}}
 function lang(){try{const x=(document.body.innerText||'').toLowerCase().slice(0,6000),c=r=>(x.match(r)||[]).length;if(c(/\b(yang|dan|untuk|belum|jangan|sudah|atau|dengan)\b/g)>c(/\b(the|and|for|not|with|your|this)\b/g)*1.5)document.documentElement.lang='id'}catch(e){E(e)}}
-function tick(){mount();upd()}let hT=0;function heavy(){if(hT)return;hT=setTimeout(()=>{hT=0;relabel();a11y()},6000)}try{new MutationObserver(heavy).observe(document.body,{childList:true,subtree:true})}catch(e){E(e)}
+function tick(){mount();upd()}let hT=0;function heavy(){if(hT)return;hT=setTimeout(()=>{hT=0;relabel();a11y()},25000)}try{new MutationObserver(heavy).observe(document.body,{childList:true,subtree:true})}catch(e){E(e)}
 setInterval(tick,5000);setTimeout(tick,1500);setTimeout(()=>{relabel();a11y();lang()},2500);setTimeout(()=>{relabel();a11y()},9000);addEventListener('storage',upd);
 })();
 </script>
@@ -8920,7 +8989,7 @@ function feedLine(){let m='',t='',d='';try{m='MT5 '+(MT.err?'✗':MT.ws&&MT.ws.r
 function statusText(){const fh=feedHealth(),A=Object.values(CURA),ent=A.filter(r=>r.lvl===2),cd=A.filter(r=>r.lvl===1),hd=A.filter(r=>!r.lvl),op=JR.filter(j=>!j.end&&j.sn).length;
  const ln=['ENTRY '+ent.length+' · kandidat '+cd.length+' · ditahan '+hd.length+' · order berjalan '+op];
  ent.slice(0,5).forEach(r=>ln.push((TIERS[r.cr?r.cr.tier:4].s)+' '+r.sym+' '+r.tf+' '+(r.d>0?'BUY':'SELL')+' '+CT[r.cat||'AMD']+' limit '+fx(r.e,r.sym)+' SL '+fx(r.sl,r.sym)+' TP1 '+fx(r.tp1,r.sym)));
- try{const pa=Object.values(PRS).filter(r=>!r.done);if(pa.length)ln.push('Pra-sapuan aktif '+pa.length+': '+pa.slice(0,4).map(r=>stName(r)+' '+dsd(r.d)+' '+r.s+' '+r.tf+' '+fx(r.P,r.s)).join(' · '))}catch(e){}ln.push('Feed: '+(Object.keys(fh.g).map(k=>k+' '+fh.g[k].f+'/'+fh.g[k].n).join(', ')||'belum ada')+(fh.er?' · gagal '+fh.er:''));ln.push(feedLine());return ln.join('\n')}
+ ln.push('Feed: '+(Object.keys(fh.g).map(k=>k+' '+fh.g[k].f+'/'+fh.g[k].n).join(', ')||'belum ada')+(fh.er?' · gagal '+fh.er:''));ln.push(feedLine());return ln.join('\n')}
 function digest(){const C=cfg(),al=$('#alerts')&&$('#alerts').checked;if(!C.on||!al)return;const now=Date.now(),fh=feedHealth();
  let U=[];try{U=universe()}catch(e){}
  if(U.length&&fh.tot>=3&&fh.fr===0&&now-(+ls('avWd')||0)>18e5){ls('avWd',String(now));ntfy('SMC FEEDER MATI','Semua data basi atau gagal ('+fh.tot+' aliran). Alert TIDAK berjalan sampai feed pulih. '+feedLine(),5,'warning')}
@@ -9107,7 +9176,7 @@ function mount(){if($('#avCard'))return;const lg=$('#log');if(!lg||!lg.closest('
  <li><b>Label kredibilitas (EVA7)</b>: <b>🟢 T1 KREDIBEL</b> hanya bila ENTRY, ≥3 bukti ARAH independen (TF atas, tren, order-flow asli, BB-align, SMC/AMD dihitung sekali), RR ≥ 1,5, dan kategori TERBUKTI (≥100 trade dedup lintas TF dan klaster, expectancy &gt; 0,1R, batas bawah bootstrap terkoreksi &gt; 0, PF ≥ 1,3, holdout 40% positif); <b>🔵 T2 BERSYARAT</b> (setup lengkap, bukti kategori belum cukup: risiko 50%); <b>🟡 T3</b> dan <b>⚪ T4</b>: demo saja. Filter konteks (sisi POC, killzone, volume nyata) ditampilkan tetapi tidak dihitung sebagai bukti. Hanya T1 yang menelepon. Selama jurnal belum mencapai syarat, T1 sengaja tidak muncul.</li>
  <li><b>Validitas data (EVA7)</b>: alert tidak dikirim dan tidak dijurnal bila sumber tidak jelas, XAU/XAG belum terverifikasi broker, data forex janggal, feed tertinggal, atau harga live menyimpang. Simulasi jurnal mengikuti perintah alert: limit kedaluwarsa, batal bila close tembus SL, batas waktu posisi, biaya dinamis spread/sesi, TP1 dan TP2 dicatat terpisah. Ringkasan status dan peringatan feeder mati dikirim ke ntfy.</li>
  <li><b>Rencana Entry</b>: ENTRY terkonfirmasi masuk ke Panduan Entry dengan ukuran lot dari Capital Plan.</li>
- <li><b>Pra-sapuan (EVA9)</b>: rantai <b>PANTAU</b> (siapkan chart: gerak terarah menuju kolam likuiditas, 2 bukti) → <b>WASPADA</b> (≤ 2,2 ATR, 3 bukti independen: Volume Profile, aliran, zona OB/FVG, premium/diskon, TF atas) → <b>SAPUAN</b> → <b>ARMED</b> (menunggu body close) → <b>CISD HAMPIR SAH</b> (sisa detik sebelum candle menutup) → <b>CISD SAH</b> (jendela entry: limit di retest, jangan dikejar bila sudah lari &gt; 0,5 ATR). Setiap pesan memuat fakta nyata (jam pembentukan kolam, angka volume profile, jarak ATR), apa yang ditunggu, JIKA terjadi, dan JIKA TIDAK. SELL berwarna merah, BUY hijau, juga untuk alert CISD/Liquidity/AMD. Setup yang sudah SAPUAN/ARMED dimuat ulang tiap ±10 detik agar tidak ketinggalan momentum. Ini bukan entry; entry resmi dari kategori CISD. Rekam jejak dicatat dan ditampilkan apa adanya.</li>
+ <li><b>Pra-sapuan (EVA8)</b>: alert WASPADA dikirim saat harga bergerak terarah (bukan sideways) menuju kolam likuiditas (equal highs/lows atau ekstrem 60 candle) dengan minimal 3 bukti independen: Volume Profile (kolam di luar value area, jarak ke POC), aliran (volume atau momentum melemah), zona OB/FVG belum termitigasi, premium/diskon, TF atas searah. Lalu SAPUAN, ARMED (menunggu body close CISD), dan CISD SAH. Ini bukan entry; entry resmi tetap dari kategori CISD. Rekam jejaknya dicatat dan ditampilkan apa adanya.</li>
  <li><b>Batas portofolio</b>: maksimal 3 ENTRY aktif, dan 2 searah dalam satu golongan aset.</li>
  <li><b>Data</b>: hanya data segar. Pengambilan data dibatasi 12 per 15 detik untuk menjaga kuota feed, sehingga siklus penuh pertama memerlukan beberapa menit.</li></ul></details>
  <div class="kv"><div>Alert aktif</div><div><input type="checkbox" id="avOn"></div><div>Minimal pendukung untuk ENTRY</div><div><select id="avMin"><option value="1">1 (longgar)</option><option value="2">2 (seimbang)</option><option value="3">3 (ketat)</option></select></div><div>Wajib CISD untuk ENTRY (kategori AMD+VP+Fib)</div><div><input type="checkbox" id="avCisd"></div><div>Kirim alert mulai tier (jurnal tetap mencatat semua)</div><div><select id="avTier"><option value="4">T4 · semua, berlabel</option><option value="3">T3 ke atas</option><option value="2">T2 ke atas</option><option value="1">T1 saja</option></select></div><div>Jejak kandidat di chart</div><div><input type="checkbox" id="avChart"></div><div>Alert PRA-SAPUAN (waspada sebelum sapuan)</div><div><input type="checkbox" id="avPreOn"></div><div>Hanya simbol yang bisa dieksekusi di MT5</div><div><input type="checkbox" id="avEx"></div></div>
@@ -9126,171 +9195,111 @@ function mount(){if($('#avCard'))return;const lg=$('#log');if(!lg||!lg.closest('
 
  $('#avFollow').checked=ls('avFollow')!=='0';$('#avFollow').onchange=e=>{ls('avFollow',e.target.checked?'1':'0');for(const q in RC)delete RC[q]};
  $('#avDg').value=String(ls('avDg')==null?60:+ls('avDg'));$('#avDg').onchange=e=>ls('avDg',e.target.value);
- $('#avExp').onclick=()=>{try{const b=new Blob([JSON.stringify({v:8,t:Date.now(),JR,PRE:PRS},null,1)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='smc_jurnal_'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}catch(x){E(x)}};
+ $('#avExp').onclick=()=>{try{const b=new Blob([JSON.stringify({v:7,t:Date.now(),JR},null,1)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='smc_jurnal_'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}catch(x){E(x)}};
  $('#avImp').onclick=()=>$('#avFile').click();
- $('#avFile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const o=JSON.parse(rd.result),a=Array.isArray(o)?o:o.JR;if(!Array.isArray(a))throw 0;const have=new Set(JR.map(j=>j.k));let n=0;a.forEach(j=>{if(j&&typeof j.k==='string'&&typeof j.s==='string'&&(j.d===1||j.d===-1)&&isFinite(j.e)&&isFinite(j.sl)&&isFinite(j.tp1)&&isFinite(j.ct)&&TFMS[j.tf]&&!have.has(j.k)){JR.push(j);have.add(j.k);n++}});try{if(o&&!Array.isArray(o)&&o.PRE&&typeof o.PRE==='object'){for(const k in o.PRE){const q=o.PRE[k];if(q&&typeof q.s==='string'&&(q.d===1||q.d===-1)&&isFinite(q.P)&&TFMS[q.tf]&&!PRS[k]){PRS[k]=q;n++}}ls('avPreS',JSON.stringify(PRS))}}catch(x){E(x)}JR.sort((p,q)=>p.t-q.t);JR=JR.slice(-1200);ls('avJ',JSON.stringify(JR));EVC={};paint();$('#avMsg').textContent='Impor: '+n+' entri baru.'}catch(x){$('#avMsg').textContent='File jurnal tidak valid.'}};rd.readAsText(f);e.target.value=''};
+ $('#avFile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const o=JSON.parse(rd.result),a=Array.isArray(o)?o:o.JR;if(!Array.isArray(a))throw 0;const have=new Set(JR.map(j=>j.k));let n=0;a.forEach(j=>{if(j&&typeof j.k==='string'&&typeof j.s==='string'&&(j.d===1||j.d===-1)&&isFinite(j.e)&&isFinite(j.sl)&&isFinite(j.tp1)&&isFinite(j.ct)&&TFMS[j.tf]&&!have.has(j.k)){JR.push(j);have.add(j.k);n++}});JR.sort((p,q)=>p.t-q.t);JR=JR.slice(-1200);ls('avJ',JSON.stringify(JR));EVC={};paint();$('#avMsg').textContent='Impor: '+n+' entri baru.'}catch(x){$('#avMsg').textContent='File jurnal tidak valid.'}};rd.readAsText(f);e.target.value=''};
  $('#avCall').onchange=e=>ls('avCall',e.target.checked?'1':'0');$('#avTok').onchange=e=>ls('avTok',e.target.value.trim());
  $('#avTest').onclick=()=>{const r={sym:'XAU/USD',tf:'15m',d:1,e:2650.2,sl:2646.1,tp1:2662.5,tp2:2668,rr:3,g:'B',src:'Fib OTE 0.702',sup:['tren TF searah','FVG di pocket Fib'],am:{ph:'Distribution',note:'contoh'},vp:{poc:2652,val:2645,vah:2660},F:{zone:{bot:2648.4,top:2651.1},state:'inZone',conf:true}};
   send('SMC AMD-VP TES','UJI SISTEM (bukan sinyal perdagangan). '+text(r,2),false)};
  k.addEventListener('click',e=>{const x=e.target.closest('.avr');if(!x)return;try{chartTo(x.dataset.s,x.dataset.tf,'scanner')}catch(z){E(z)}})}
-/* ================= EVA9 · PRA-SAPUAN v2 (lebih sering, berwarna, komentar dari data nyata, rencana JIKA/JIKA TIDAK, anti-ketinggalan momentum) =================
-   Rantai: PANTAU (siapkan chart) -> WASPADA -> SAPUAN -> ARMED -> CISD HAMPIR SAH (sisa detik) -> CISD SAH (jendela entry). BUKAN entry sampai CISD sah; entry resmi tetap dari kategori CISD.
-   Hanya MEMBACA analyze / vprofile / cisd / htfGate / poolsFor / tpPool yang sudah ada. Tidak mengubah rumus, parameter atau alert lain.
-   Sideways ditolak di semua tahap (gerak bersih >= 1 ATR menuju kolam dan ER 10 candle >= 0.35; WASPADA >= 0.40).
-   Warna: SELL = merah (lingkaran merah di judul ntfy dan badan pesan), BUY = hijau. Berlaku juga untuk alert CISD / Liquidity / AMD yang sudah ada. */
-const preOn=()=>ls('avPreOn')!=='0',PBW=24,NMS=['WASPADA','SAPUAN','ARMED','CISD SAH'];
-const wib=t=>{const z=new Date(t+7*36e5).toISOString();return z.slice(8,10)+'/'+z.slice(5,7)+' '+z.slice(11,16)+' WIB'};
-const stName=r=>r.st>0?NMS[Math.min(r.st,3)]:(r.lv===0?'PANTAU':'WASPADA'),dsd=d=>d<0?'SELL':'BUY',dem=d=>d<0?'🔴':'🟢',dcol=d=>d<0?'#ff5d73':'#2dd4a7';
+/* ================= EVA8 · PRA-SAPUAN (waspada SEBELUM harga mencapai kolam likuiditas) =================
+   Masalah yang dijawab: CISD, Liquidity Sweep dan AMD+VP+Fib baru bicara SETELAH sapuan terjadi. Saat harga masih berlari menuju
+   kolam likuiditas (mis. equal highs / high swing 3720.68) tidak ada alert sama sekali, sedangkan tanda BOS/CHoCH justru ramai di sideways.
+   Tahap: WASPADA (gerak terarah menuju kolam + bukti independen) -> SAPUAN (harga menembus kolam, belum ada close kembali)
+          -> ARMED (close kembali sudah ada, CISD menunggu BODY CLOSE) -> CISD SAH (entry resmi tetap dari kategori CISD) / BATAL (close bertahan di luar kolam = liquidity run).
+   Hanya MEMBACA analyze / vprofile / cisd / htfGate yang sudah ada. TIDAK mengubah rumus, parameter atau alert lain. BUKAN sinyal entry.
+   Sideways ditolak: wajib gerak bersih >= 1 ATR menuju kolam dan efisiensi harga (ER 10 candle) >= 0.40. Rekam jejak sendiri dicatat dan ditampilkan apa adanya. */
+const preOn=()=>ls('avPreOn')!=='0',PBW=24;
 let PRS=J('avPreS',{});
-/* warna di SEMUA alert yang lewat send(): judul berisi SELL/BUY -> badan diawali lingkaran merah/hijau dan tag ntfy red_circle/green_circle */
-const _sendC=send;send=function(title,msg,hot,tags,callMsg,tier){try{const m=/\b(SELL|BUY)\b/.exec(String(title));if(m){const red=m[1]==='SELL';if(!/^🔴|^🟢/.test(msg))msg=(red?'🔴 ':'🟢 ')+msg;tags=(tags||(hot?'rotating_light':'eyes'))+','+(red?'red_circle':'green_circle')}}catch(e){}return _sendC.call(this,title,msg,hot,tags,callMsg,tier)};
-function preCap(){const day=new Date().toISOString().slice(0,10);let d=J('avDayP',{});if(d.d!==day)d={d:day,n:0};if(d.n>=40)return false;d.n++;ls('avDayP',JSON.stringify(d));return true}
+function preCap(){const day=new Date().toISOString().slice(0,10);let d=J('avDayP',{});if(d.d!==day)d={d:day,n:0};if(d.n>=12)return false;d.n++;ls('avDayP',JSON.stringify(d));return true}
 function preScan(row,c,px,tf,d,vp){
  const A=row.A,L=c.length,a=A.atr[L-1]||A.atr[A.atr.length-1];if(!(a>0)||L<40)return null;
- const P0=px!=null?px:c[L-1].c,last=c[L-1].c,n=10,base=c[L-1-n].c,toward=(-d)*(last-base),f=v=>fx(v,row.sym),dn=d<0;
+ const P0=px!=null?px:c[L-1].c,last=c[L-1].c,n=10,base=c[L-1-n].c,toward=(-d)*(last-base);
  let path=0;for(let i=L-n;i<L;i++)path+=Math.abs(c[i].c-c[i-1].c);const er=path?Math.abs(last-base)/path:0;
- if(!(toward>=1*a&&er>=.35))return null;                                   /* gerak terarah menuju kolam; sideways tidak pernah lolos */
- const inR=poolsFor(A,-d,P0).filter(x=>{const q=Math.abs(x.p-P0);return q>=.1*a&&q<=3.5*a});if(!inR.length)return null;
- const pl=inR.find(x=>/equal/.test(x.n)&&Math.abs(x.p-P0)<=2.2*a)||inR.find(x=>/equal/.test(x.n))||inR[inR.length-1],dist=Math.abs(pl.p-P0)/a,pool=dn?'BSL':'SSL';
- const w60=c.slice(-60),ext=dn?Math.max(...w60.map(x=>x.h)):Math.min(...w60.map(x=>x.l)),isEq=/equal/.test(pl.n),isExt=dn?pl.p>=ext-.25*a:pl.p<=ext+.25*a;
+ if(!(toward>=1*a&&er>=.40))return null;                                   /* gerak terarah menuju kolam; sideways tidak pernah lolos */
+ const inR=poolsFor(A,-d,P0).filter(x=>{const q=Math.abs(x.p-P0);return q>=.1*a&&q<=2.2*a});if(!inR.length)return null;
+ const pl=inR.find(x=>/equal/.test(x.n))||inR[inR.length-1],dist=Math.abs(pl.p-P0)/a,f=v=>fx(v,row.sym),pool=d<0?'BSL':'SSL';
+ const w60=c.slice(-60),ext=d<0?Math.max(...w60.map(x=>x.h)):Math.min(...w60.map(x=>x.l)),isEq=/equal/.test(pl.n),isExt=d<0?pl.p>=ext-.25*a:pl.p<=ext+.25*a;
  if(!isEq&&!isExt)return null;                                              /* kolam harus bermakna: equal highs/lows atau ekstrem 60 candle */
  const lik=isEq?pl.n+' '+f(pl.p):'ekstrem 60 candle ('+pool+') '+f(pl.p),sup=[];
- const out=dn?pl.p>=vp.vah-.1*a:pl.p<=vp.val+.1*a,far=Math.abs(pl.p-vp.poc)/a;
- if(out)sup.push('Volume Profile: kolam di luar value area ('+(dn?'atas VAH ':'bawah VAL ')+f(dn?vp.vah:vp.val)+'), POC '+f(vp.poc)+' berjarak '+far.toFixed(1)+' ATR (magnet kembali)');
+ const out=d<0?pl.p>=vp.vah-.1*a:pl.p<=vp.val+.1*a,far=Math.abs(pl.p-vp.poc)/a;
+ if(out)sup.push('Volume Profile: kolam di luar value area ('+(d<0?'atas VAH ':'bawah VAL ')+f(d<0?vp.vah:vp.val)+'), POC '+f(vp.poc)+' berjarak '+far.toFixed(1)+' ATR (magnet kembali)');
  let flow='';const v=k=>c[L-k].v||0,bd=k=>Math.abs(c[L-k].c-c[L-k].o);
  if(vp.real){const r3=(v(1)+v(2)+v(3))/3,p6=(v(4)+v(5)+v(6)+v(7)+v(8)+v(9))/6;if(p6>0&&r3<.85*p6)flow='volume menurun saat mendekat ('+(r3/p6).toFixed(2)+'x)'}
- if(!flow){const r3=(bd(1)+bd(2)+bd(3))/3,p5=(bd(4)+bd(5)+bd(6)+bd(7)+bd(8))/5;if(p5>0&&r3<.7*p5)flow='momentum melemah (body 3 candle terakhir '+(r3/p5).toFixed(2)+'x body 5 candle sebelumnya)'}
+ if(!flow){const r3=(bd(1)+bd(2)+bd(3))/3,p5=(bd(4)+bd(5)+bd(6)+bd(7)+bd(8))/5;if(p5>0&&r3<.7*p5)flow='momentum melemah (body '+(r3/p5).toFixed(2)+'x)'}
  if(flow)sup.push('Aliran: '+flow);
- const ob=A.obs.find(o=>o.dir===d&&o.mit===null&&(dn?(o.top>=pl.p-.5*a&&o.bot<=pl.p+1.2*a):(o.bot<=pl.p+.5*a&&o.top>=pl.p-1.2*a))),
-  fv=A.fvgs.find(g=>g.dir===d&&g.filled===null&&(dn?(g.top>=pl.p-.5*a&&g.bot<=pl.p+1.2*a):(g.bot<=pl.p+.5*a&&g.top>=pl.p-1.2*a)));
- if(ob||fv)sup.push('Zona: '+(ob?(dn?'Bear':'Bull')+' OB '+f(ob.bot)+'–'+f(ob.top):(dn?'Bear':'Bull')+' FVG '+f(fv.bot)+'–'+f(fv.top))+' belum termitigasi di kolam');
- if(A.pd&&(dn?A.pd.pct>=.75:A.pd.pct<=.25))sup.push((dn?'Premium ':'Diskon ')+Math.round((dn?A.pd.pct:1-A.pd.pct)*100)+'% dari range '+f(A.pd.lo)+'–'+f(A.pd.hi));
+ const ob=A.obs.find(o=>o.dir===d&&o.mit===null&&(d<0?(o.top>=pl.p-.5*a&&o.bot<=pl.p+1.2*a):(o.bot<=pl.p+.5*a&&o.top>=pl.p-1.2*a))),
+  fv=A.fvgs.find(g=>g.dir===d&&g.filled===null&&(d<0?(g.top>=pl.p-.5*a&&g.bot<=pl.p+1.2*a):(g.bot<=pl.p+.5*a&&g.top>=pl.p-1.2*a)));
+ if(ob||fv)sup.push('Zona: '+(ob?(d<0?'Bear':'Bull')+' OB '+f(ob.bot)+'–'+f(ob.top):(d<0?'Bear':'Bull')+' FVG '+f(fv.bot)+'–'+f(fv.top))+' belum termitigasi di kolam');
+ if(A.pd&&(d<0?A.pd.pct>=.75:A.pd.pct<=.25))sup.push((d<0?'Premium ':'Diskon ')+Math.round((d<0?A.pd.pct:1-A.pd.pct)*100)+'% dari range');
  const hv=htfGate(row.sym,tf,d);if(hv.state==='conflict')return null;        /* hierarki TF: bila TF atas melawan, ini hanya pullback, bukan balik arah */
  if(hv.state==='ok'&&hv.lines.some(l=>/✓/.test(l)&&!/^BB-align/.test(l)))sup.push('TF atas searah ('+hv.lines.filter(l=>/✓/.test(l)&&!/^BB-align/.test(l)).join(', ')+')');
- const lv=(dist<=2.2&&sup.length>=3&&er>=.40)?1:(sup.length>=2?0:-1);if(lv<0)return null;
+ if(sup.length<3)return null;
  if(smcVeto(row.sg,d))return null;
- /* ---- fakta nyata untuk komentar (bukan template kosong) ---- */
- let k=0;while(k<15&&L-1-k>=0&&(dn?c[L-1-k].c>c[L-1-k].o:c[L-1-k].c<c[L-1-k].o))k++;
- const start=k>0?c[L-k].o:base,mv=Math.abs(P0-start)/a,lc=c[L-1],rg=(lc.h-lc.l)||1,wk=(dn?lc.h-Math.max(lc.o,lc.c):Math.min(lc.o,lc.c)-lc.l)/rg;
- const mvT=(k>=2?`Harga ${dn?'naik':'turun'} ${k} candle ${tf} beruntun dari ${f(start)} ke ${f(P0)} (${mv.toFixed(1)} ATR)`:`Harga ${dn?'naik':'turun'} ${(toward/a).toFixed(1)} ATR dalam 10 candle (${f(base)} ke ${f(last)})`)+`, efisiensi ${er.toFixed(2)}`+(wk>=.4?`; candle terakhir sudah meninggalkan ekor ${dn?'atas':'bawah'} ${Math.round(wk*100)}% (tanda penolakan awal)`:'')+'.';
- let hist='';const eq=A.eq.find(q=>q.side===(dn?'H':'L')&&Math.abs(q.price-pl.p)<1e-9);
- if(eq&&c[eq.i1]&&c[eq.i2])hist=`dibentuk dua puncak ${wib(c[eq.i1].t)} dan ${wib(c[eq.i2].t)}, ${L-1-eq.i2} candle belum tersentuh`;
- else{const sw=A.swings.find(s=>Math.abs(s.price-pl.p)<1e-9&&s.type===(dn?'H':'L'));if(sw&&c[sw.i])hist=`${dn?'high':'low'} swing ${wib(c[sw.i].t)}, ${L-1-sw.i} candle belum tersentuh`}
- let thin='';try{if(vp.b&&vp.b.length>2){const nb=vp.b.length,ix=p=>Math.max(0,Math.min(nb-1,Math.floor((p-vp.lo)/vp.st))),i1=ix(Math.min(P0,pl.p)),i2=ix(Math.max(P0,pl.p));
-  if(i2-i1>=1){let s=0;for(let i=i1;i<=i2;i++)s+=vp.b[i];const av=vp.b.reduce((x,y)=>x+y,0)/nb,q=(s/(i2-i1+1))/(av||1);
-   thin=q<.6?`Ruang antara harga dan kolam tipis volume (${Math.round(q*100)}% dari rata-rata profil): tak ada penahan, harga mudah terseret ke kolam.`:q>1.3?`Ruang menuju kolam padat volume (${Math.round(q*100)}% dari rata-rata): gerak bisa melambat atau tertahan sebelum sampai.`:''}}}catch(e){}
- const est=k>=2?c[L-Math.min(k,13)].o:null,sl0=pl.p-d*.7*a;let tpT='target belum ada';try{const T=tpPool(A,d,pl.p,.7*a,2);if(T)tpT=`target pertama ${T.n1} ${f(T.tp1)} (≈ ${(Math.abs(T.tp1-pl.p)/(.7*a)).toFixed(1)}R dari kolam)`;else tpT='belum ada kolam seberang ≥ 2R: bila tetap begitu saat sapuan terjadi, setup tidak layak'}catch(e){}
- return{lv,d,P:pl.p,pn:pl.n,pool,dist,a,lik,sup,hv,kz:sessUp(row.sym),er,toward:toward/a,g:sup.length>=4?'A':'B',mvT,hist,thin,est,sl0,tpT}}
+ return{d,P:pl.p,pn:pl.n,pool,dist,a,lik,sup,hv,kz:sessUp(row.sym),er,toward:toward/a,g:sup.length>=4?'A':'B'}}
 function preStat(){const D=Object.values(PRS).filter(r=>r.done),n=D.length,rc=D.filter(r=>r.res&&!/^TIDAK TERCAPAI/.test(r.res)),cz=D.filter(r=>r.res==='CISD SAH'),run=D.filter(r=>/^GAGAL|^LANJUT/.test(r.res||''));
  const p=(x,y)=>y?Math.round(100*x/y)+'%':'-';
  return{n,rc:rc.length,cz:cz.length,run:run.length,txt:n?`n=${n} selesai · kolam tercapai ${p(rc.length,n)} · dari yang tercapai: CISD sah ${p(cz.length,rc.length)}, lanjut/gagal ${p(run.length,rc.length)}`+(n<20?' · n<20: belum cukup sebagai bukti':''):'belum ada riwayat (n=0): tidak ada klaim akurasi'}}
-function preSend(r,title,msg,hot,tier){try{send(title,msg,hot,hot?'rotating_light':'eyes',null,tier)}catch(e){E(e)}}
-function preBody(r,kind){const f=v=>fx(v,r.s),dn=r.d<0,P=r.P,a=r.a,s=dsd(r.d),out=P+(dn?1:-1)*.5*a,away=P-(dn?1:-1)*3*a,st=preStat();
- const head=`${dem(r.d)} ${s} ${r.s} ${r.tf} · ${kind?'WASPADA':'PANTAU (siapkan chart)'}\n`,body=`${r.mvT} ${r.pool} ${f(P)} berada ${r.dist.toFixed(1)} ATR ${dn?'di atas':'di bawah'} harga${r.hist?' ('+r.hist+')':''}.\nBukti (${r.sup.length}): ${r.sup.join(' · ')}.${r.thin?' '+r.thin:''}\n`;
- if(!kind)return head+body+`Belum ada yang perlu dilakukan selain membuka chart dan memantau ${f(P)}. Naik jadi WASPADA bila jarak ≤ 2,2 ATR dengan ≥ 3 bukti. Gugur bila harga berbalik ${dn?'turun':'naik'} sampai ${f(away)}. Rekam jejak: ${st.txt}.`;
- return head+body+`BUKAN ENTRY. Tinggal menunggu tiga hal berurutan: (1) harga menembus ${f(P)}; (2) candle ${r.tf} TUTUP kembali ${dn?'di bawah':'di atas'} ${f(P)}; (3) BODY CLOSE ${dn?'di bawah':'di atas'} garis CISD${r.est!=null?' (jika sapuan terjadi sekarang ≈ '+f(r.est)+')':''}.\n`
-  +`JIKA ketiganya terjadi → entry limit di retest garis CISD, SL di balik ekstrem sapuan + 0,1 ATR (perkiraan ${f(r.sl0)}), ${r.tpT}.\n`
-  +`JIKA TIDAK: harga berbalik ${dn?'turun':'naik'} sampai ${f(away)} sebelum menyentuh ${f(P)} → setup gugur, jangan ${s} di tengah range; candle menutup ${dn?'≥':'≤'} ${f(out)} tanpa kembali → liquidity run, jangan lawan arahnya; belum tersentuh sampai ${wib(r.ct+PBW*TFMS[r.tf])} → kedaluwarsa.\n`
-  +`Rekam jejak: ${st.txt}. Data: ${r.ds||'-'}.`}
-function preScanAll(row,c,px,tf,vp,now,c0){let any=false;
- for(const d of[1,-1]){const x=preScan(row,c,px,tf,d,vp);if(!x)continue;const key=row.sym+'|'+tf+'|'+d+'|'+fx(x.P,row.sym),old=PRS[key];
-  if(old){if(!old.done&&old.lv===0&&x.lv===1){Object.assign(old,{lv:1,sup:x.sup,mvT:x.mvT,hist:x.hist,thin:x.thin,est:x.est,sl0:x.sl0,tpT:x.tpT,dist:x.dist,fam:x.sup.length});
-     preSend(old,'SMC WASPADA '+dsd(d)+' '+row.sym+' '+tf+' · '+x.pool+' '+fx(x.P,row.sym),preBody(old,1),false);any=true}continue}
+function preSend(r,title,msg,hot){try{send(title,msg,hot,hot?'rotating_light':'eyes')}catch(e){E(e)}}
+function preBody(r,x){const f=v=>fx(v,r.s),side=r.d<0?'SELL':'BUY',st=preStat();
+ return `${r.s} ${r.tf} · WASPADA ${side}: harga bergerak terarah ${r.d<0?'naik':'turun'} menuju ${r.pool} ${f(r.P)} (${x.dist.toFixed(1)} ATR lagi). Kolam: ${x.lik}. Bukti independen (${x.sup.length}): ${x.sup.join(' · ')}. `
+ +`INI BUKAN ENTRY. Rencana: tunggu harga menembus kolam lalu candle TUTUP kembali ${r.d<0?'di bawah':'di atas'} ${f(r.P)}, kemudian CISD (BODY CLOSE menembus OPEN rangkaian). Entry resmi hanya dari alert CISD. BATAL bila candle menutup ${r.d<0?'≥':'≤'} ${f(r.P+(r.d<0?1:-1)*.5*r.a)} tanpa kembali (liquidity run, bukan reversal). `
+ +(x.kz?'Sesi killzone. ':'')+`Rekam jejak WASPADA: ${st.txt}. Data: ${r.ds||'-'}.`}
+function preScanAll(row,c,px,tf,vp,dq,now,C){
+ for(const d of[1,-1]){const x=preScan(row,c,px,tf,d,vp);if(!x)continue;const key=row.sym+'|'+tf+'|'+d+'|'+fx(x.P,row.sym);if(PRS[key])continue;
   if(Object.values(PRS).some(r=>!r.done&&r.s===row.sym&&r.d===d&&Math.abs(r.P-x.P)<=.5*x.a))continue;   /* satu kolam = satu alert, lintas TF */
   if(!preCap())continue;
-  const L=c.length,r=PRS[key]={s:row.sym,tf,d,P:x.P,pn:x.pn,pool:x.pool,a:x.a,lv:x.lv,st:0,t:now,ct:c[L-1].t,fam:x.sup.length,g:x.g,done:0,sup:x.sup,mvT:x.mvT,hist:x.hist,thin:x.thin,est:x.est,sl0:x.sl0,tpT:x.tpT,dist:x.dist,ds:'feed'};
-  try{r.ds=c0.src||'feed'}catch(e){}
-  preSend(r,'SMC '+(x.lv?'WASPADA ':'PANTAU ')+dsd(d)+' '+row.sym+' '+tf+' · '+x.pool+' '+fx(x.P,row.sym),preBody(r,x.lv),false,x.lv?undefined:3);
-  try{log((x.lv?'WASPADA ':'PANTAU ')+dsd(d)+' '+row.sym+' '+tf+' · '+x.pool+' '+fx(x.P,row.sym)+' · '+x.sup.length+' bukti')}catch(z){}
-  any=true}return any}
-const hl=()=>{let h='';try{h=holdWhy()}catch(e){}return h?`\n⛔ ${h}: peringatan tetap dikirim, tetapi JANGAN membuka posisi baru.`:''};
-function syncTxt(r,cz,d){const f=v=>fx(v,r.s),o=CURA[r.s+'|'+r.tf+'|CISD|'+d];
- if(o&&o.lvl>=1){let t=`Alert CISD resmi (sinkron): ${credTag(o)}${o.lvl===2?'ENTRY':'kandidat'} limit ${f(o.e)} · SL ${f(o.sl)} · TP1 ${f(o.tp1)} · RR 1:${o.rr.toFixed(1)}`;if(o.why)t+=` · catatan: ${o.why}`;let k='';try{k=riskTxt(o)}catch(e){}return t+'.'+(k?' '+k:'')}
- if(o&&!o.lvl)return `Alert CISD resmi: DITAHAN${o.why?' ('+o.why+')':''}. Jangan entry sebelum ia membuka.`;
- return 'Alert CISD resmi belum terbentuk untuk setup ini (menunggu siklus berikutnya); angka di atas dihitung dengan rumus yang sama.'}
-function preReady(){const R=[],al=!!($('#alerts')&&$('#alerts').checked),C=cfg();
- R.push({k:'Alert utama (kotak Alerts di bagian atas)',t:al?'Alerts aktif':'Alerts MATI',v:al?'aktif':'MATI: tidak ada alert yang dikirim',c:al?'ok':'no'});
- R.push({k:'Alert Institusi · Pra-sapuan',t:'Institusi '+(C.on?'✓':'✗')+' · Pra '+(preOn()?'✓':'✗'),v:(C.on?'aktif':'mati')+' · '+(preOn()?'aktif':'mati'),c:C.on&&preOn()?'ok':'w'});
- let np='tidak didukung',nc='w';try{if('Notification' in window){const p=Notification.permission;np=p==='granted'?'diizinkan':p==='denied'?'DIBLOKIR di browser':'belum diizinkan';nc=p==='granted'?'ok':p==='denied'?'no':'w'}}catch(e){}
- R.push({k:'Notifikasi browser',t:'Notifikasi '+(nc==='ok'?'✓':nc==='no'?'✗':'?'),v:np,c:nc});
- const tp=(ls('adNt')||'').trim();R.push({k:'Push ke HP (ntfy)',t:'HP '+(tp?'✓':'belum'),v:tp?'topik terisi':'belum diisi: alert hanya muncul di layar ini',c:tp?'ok':'w'});
- const fh=feedHealth();R.push({k:'Data segar',t:'Data '+fh.fr+'/'+fh.tot,v:fh.fr+'/'+fh.tot+' aliran segar'+(fh.er?' · gagal '+fh.er:''),c:fh.tot&&fh.fr===0?'no':fh.er?'w':'ok'});
- const bad=[],good=[];for(const k in RC){const e=RC[k];if(!e||e.err||!e.c0||!e.row)continue;const q=e.row.sym;if(/XA[UG]/.test(q)){let ok=true;try{ok=trust(q,e.c0.src)}catch(x){}(ok?good:bad).includes(q)||(ok?good:bad).push(q)}}
- if(bad.length||good.length)R.push({k:'Sumber emas/perak = harga broker?',t:'Emas/perak '+(bad.length?'bukan broker':'broker ✓'),v:bad.length?bad.join(', ')+': feed BUKAN harga broker, level bisa beda beberapa pip (kalibrasi atau pakai MT5)':good.join(', ')+': terverifikasi',c:bad.length?'w':'ok'});
- const hw=holdWhy();R.push({k:'Risk Governor / Capital Plan',t:'Governor '+(hw?'menahan':'✓'),v:hw||'tidak menahan',c:hw?'no':'ok'});
- const st=preStat(),act=Object.values(PRS).filter(r=>!r.done).length;R.push({k:'Pra-sapuan',t:'Pra-sapuan '+act,v:act+' aktif · '+st.txt,c:'ok'});
- return R}
-function mmss(ms){const s=Math.max(0,Math.round(ms/1e3));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
-function preStep(r,row,c,px,now,c0){
- const d=r.d,P=r.P,a=r.a,f=v=>fx(v,r.s),dn=d<0,L=c.length,cs=c.filter(x=>x.t>r.ct),last=c[L-1].c,s=dsd(d),ttl=' '+s+' '+r.s+' '+r.tf;let ch=false;
- const fin=(res,title,msg,hot)=>{r.done=1;r.res=res;r.te=now;ch=true;if(title)preSend(r,title,msg,!!hot)},go=(st,title,msg)=>{r.st=st;ch=true;preSend(r,title,msg,true)};
- const lvc=c0&&c0.lv?c0[c0.length-1]:null,rem=lvc?lvc.t+TFMS[r.tf]-now:null,remT=rem!=null&&rem>0?` Sisa candle ${r.tf}: ${mmss(rem)}.`:'';
- if(px!=null)r.dd=Math.abs(px-P)/a;
- const sw=cs.findIndex(x=>dn?x.h>=P:x.l<=P),live=px!=null&&(dn?px>=P:px<=P),inn=dn?'di bawah':'di atas',out=P+(dn?1:-1)*.5*a;
+  const L=c.length,r=PRS[key]={s:row.sym,tf,d,P:x.P,pn:x.pn,pool:x.pool,a:x.a,st:0,t:now,ct:c[L-1].t,fam:x.sup.length,g:x.g,done:0,ds:(row.__src||'feed')};
+  try{r.ds=((RC[row.sym+'|'+tf]||{}).c0||{}).src||'feed'}catch(e){}
+  preSend(r,'SMC WASPADA '+(d<0?'SELL ':'BUY ')+row.sym+' '+tf+' · '+r.pool+' '+fx(x.P,row.sym),preBody(r,x),false);
+  try{log('WASPADA '+(d<0?'SELL':'BUY')+' '+row.sym+' '+tf+' · '+r.pool+' '+fx(x.P,row.sym)+' · '+x.sup.length+' bukti')}catch(z){}
+  return true}return false}
+function preStep(r,row,c,px,now){
+ const d=r.d,P=r.P,a=r.a,f=v=>fx(v,r.s),L=c.length,cs=c.filter(x=>x.t>r.ct),last=c[L-1].c,side=d<0?'SELL':'BUY';let ch=false;
+ const fin=(res,title,msg)=>{r.done=1;r.res=res;r.te=now;ch=true;if(title)preSend(r,title,msg,false)},go=(st,title,msg)=>{r.st=st;ch=true;preSend(r,title,msg,st>=2)};
+ const sw=cs.findIndex(x=>d<0?x.h>=P:x.l<=P),live=px!=null&&(d<0?px>=P:px<=P);
  if(sw<0){
-  if(live){if(r.st<1)go(1,'SMC SAPUAN'+ttl,`${dem(d)} ${s} ${r.s} ${r.tf} · SAPUAN BERJALAN\nHarga ${f(px)} sudah menembus ${r.pool} ${f(P)} sebesar ${(Math.abs(px-P)/a).toFixed(2)} ATR. Belum sinyal: sapuan baru berhasil bila candle TUTUP kembali ${inn} ${f(P)}.${remT}\nJIKA menutup kembali ${inn} ${f(P)} → ARMED, tinggal menunggu BODY CLOSE CISD. JIKA menutup ${dn?'≥':'≤'} ${f(out)} → liquidity run, batal, jangan lawan. JANGAN entry sekarang.`)}
-  else if(dn?last<P-3*a:last>P+3*a)fin('TIDAK TERCAPAI (harga menjauh)')
+  if(live){if(r.st<1)go(1,'SMC SAPUAN '+side+' '+r.s+' '+r.tf,`${r.s} ${r.tf}: harga kini MENEMBUS ${r.pool} ${f(P)} (live). Belum ada close kembali: JANGAN entry. Tunggu candle ${r.tf} TUTUP ${d<0?'di bawah':'di atas'} ${f(P)}; bila menutup ${d<0?'di atas':'di bawah'} ${f(P+(d<0?1:-1)*.5*a)} berarti liquidity run, bukan reversal.`)}
+  else if(d<0?last<P-3*a:last>P+3*a)fin('TIDAK TERCAPAI (harga menjauh)')
   else if(cs.length>=PBW)fin('TIDAK TERCAPAI (kedaluwarsa '+PBW+' candle)');
   return ch}
- if(r.st<1)go(1,'SMC SAPUAN'+ttl,`${dem(d)} ${s} ${r.s} ${r.tf} · SAPUAN\n${r.pool} ${f(P)} sudah ditembus ${cs.length-sw} candle lalu. Tunggu close kembali ${inn} kolam lalu CISD. Belum entry.`);
- const af=cs.slice(sw);let rc=-1;for(let i=0;i<af.length;i++)if(dn?af[i].c<P:af[i].c>P){rc=i;break}
- const run=af.findIndex(x=>dn?x.c>=P+.5*a:x.c<=P-.5*a);
- if(run>=0&&(rc<0||run<rc)){fin('GAGAL · liquidity run','SMC BATAL WASPADA '+r.s+' '+r.tf,`${dem(d)} BATAL ${s} ${r.s} ${r.tf}\nCandle menutup ${dn?'di atas':'di bawah'} ${f(out)} tanpa kembali ke dalam. Itu kelanjutan (liquidity run), BUKAN reversal. Abaikan peringatan ${s} ${f(P)}. Jangan melawan arah ini; bila ingin ikut arahnya, tunggu retest ${f(P)} dan konfirmasi sendiri.`);return ch}
+ if(r.st<1)go(1,'SMC SAPUAN '+side+' '+r.s+' '+r.tf,`${r.s} ${r.tf}: ${r.pool} ${f(P)} sudah ditembus ${cs.length-sw} candle lalu. Tunggu close kembali ${d<0?'di bawah':'di atas'} kolam, lalu CISD. Belum entry.`);
+ const af=cs.slice(sw);let rc=-1;for(let i=0;i<af.length;i++)if(d<0?af[i].c<P:af[i].c>P){rc=i;break}
+ const run=af.findIndex(x=>d<0?x.c>=P+.5*a:x.c<=P-.5*a);
+ if(run>=0&&(rc<0||run<rc)){fin('GAGAL · liquidity run','SMC BATAL WASPADA '+r.s+' '+r.tf,`${r.s} ${r.tf}: candle menutup ${d<0?'di atas':'di bawah'} ${f(P+(d<0?1:-1)*.5*a)} tanpa kembali ke dalam. Itu kelanjutan (liquidity run), BUKAN reversal. Abaikan peringatan ${side} ${f(P)}.`);return ch}
  if(rc<0){if(af.length>8)fin('LANJUT (tidak kembali ke dalam kolam)');return ch}
  let cz=null;try{cz=cisd(c,row.A,d)}catch(e){}if(cz&&!(c[cz.sweepIdx]&&c[cz.sweepIdx].t>=r.ct))cz=null;
- if(cz&&cz.state==='valid'){const sl=cz.ext-d*.1*a,risk=Math.abs(cz.level-sl),runA=px!=null?(dn?cz.level-px:px-cz.level)/a:0;let tp='';try{const T=tpPool(row.A,d,cz.level,risk,2);if(T)tp=`, TP1 ${T.n1} ${f(T.tp1)} (${(Math.abs(T.tp1-cz.level)/risk).toFixed(1)}R)`}catch(e){}
-  const win=runA<=.5?`Masih dalam jendela entry: pasang limit di ${f(cz.level)} (retest), SL ${f(sl)}${tp}. Limit hangus bila tak terisi ${PB[r.tf]||8} candle (sampai ${wib(c[L-1].t+(PB[r.tf]||8)*TFMS[r.tf])}).`:`Harga sudah lari ${runA.toFixed(1)} ATR dari garis: JANGAN dikejar. Tunggu retest ke ${f(cz.level)} (SL ${f(sl)}${tp}); bila tak kembali dalam ${PB[r.tf]||8} candle, lewatkan.`;
-  fin('CISD SAH','SMC CISD SAH'+ttl,`${dem(d)} ${s} ${r.s} ${r.tf} · CISD SAH, jendela entry ${runA<=.5?'TERBUKA':'SUDAH TERLEWAT SEBAGIAN'}\n${r.pool} ${f(P)} disapu (ekstrem ${f(cz.ext)}), lalu body close ${dn?'di bawah':'di atas'} ${f(cz.level)} (${cz.n} candle, ${cz.age} candle lalu); harga kini ${px!=null?f(px):'-'}.\n${win}\n${syncTxt(r,cz,d)}${hl()}\nPeringatan ini menutup rantai WASPADA → SAPUAN → CISD; tier dan bukti kategori mengikuti alert CISD resmi di atas.`,true);r.st=3;return ch}
- if(cz&&(cz.state==='wick'||cz.state==='wait')){
-  if(r.st<2)go(2,'SMC ARMED'+ttl,`${dem(d)} ${s} ${r.s} ${r.tf} · ARMED (tinggal menunggu BODY CLOSE)\n${r.pool} ${f(P)} sudah disapu (ekstrem ${f(cz.ext)}) dan harga kembali ${inn}. Rangkaian ${cz.n} candle ${dn?'naik':'turun'} berawal di OPEN ${f(cz.level)} = garis CISD; harga ${px!=null?f(px):'-'} berjarak ${px!=null?(Math.abs(px-cz.level)/a).toFixed(2):'-'} ATR darinya.\nJIKA candle ${r.tf} menutup dengan BODY ${inn} ${f(cz.level)} → CISD SAH: entry limit retest garis itu, SL ${f(cz.ext-d*.1*a)}.\nJIKA hanya ekor yang menembus → belum sah, tetap tunggu. JIKA harga mengambil ${f(cz.ext)} lagi → batal, abaikan.${remT}${hl()}`);
-  /* anti-ketinggalan momentum: peringatan SEBELUM candle menutup, saat harga sudah di sisi garis CISD dan candle berjalan searah */
-  if(r.st>=2&&!r.pc&&lvc&&rem>0&&rem<=Math.max(45e3,.2*TFMS[r.tf])&&px!=null&&(dn?(px<cz.level&&px<lvc.o):(px>cz.level&&px>lvc.o))){r.pc=1;ch=true;
-   const sl=cz.ext-d*.1*a,risk=Math.abs(cz.level-sl);let tp='';try{const T=tpPool(row.A,d,cz.level,risk,2);if(T)tp=`, TP1 ${f(T.tp1)}`}catch(e){}
-   preSend(r,'SMC CISD HAMPIR SAH'+ttl,`${dem(d)} ${s} ${r.s} ${r.tf} · CISD HAMPIR SAH (sisa ${mmss(rem)})\nHarga ${f(px)} sudah ${inn} garis CISD ${f(cz.level)} dan candle berjalan ${dn?'merah':'hijau'} (open ${f(lvc.o)}). Bila ditutup begini → SAH. Buka chart sekarang, siapkan limit ${f(cz.level)} SL ${f(sl)}${tp}.\nJIKA candle ditutup kembali ${dn?'di atas':'di bawah'} ${f(cz.level)} → belum sah, tetap ARMED.${hl()}`,true)}
-  if(af.length>16)fin('SAPU TANPA CISD');return ch}
+ if(cz&&cz.state==='valid'){fin('CISD SAH','SMC CISD SAH '+side+' '+r.s+' '+r.tf,`${r.s} ${r.tf}: kolam ${f(P)} disapu lalu CISD ${d<0?'bearish':'bullish'} SAH (body close ${d<0?'di bawah':'di atas'} ${f(cz.level)}). Ini rantai WASPADA → SAPUAN → CISD. Entry resmi (retest garis CISD, SL ${f(cz.ext)}) mengikuti alert kategori CISD; cek kredibilitasnya di sana, bukan di peringatan ini.`);r.st=3;return ch}
+ if(cz&&(cz.state==='wick'||cz.state==='wait')){if(r.st<2)go(2,'SMC ARMED '+side+' '+r.s+' '+r.tf,`${r.s} ${r.tf}: ${r.pool} ${f(P)} sudah disapu dan harga kembali ${d<0?'di bawah':'di atas'}. ARMED: tunggu BODY CLOSE ${d<0?'di bawah':'di atas'} ${f(cz.level)} (garis CISD; ekor saja tidak sah). Batal bila harga mengambil ekstrem sapuan ${f(cz.ext)} lagi. Belum entry.`);if(af.length>16)fin('SAPU TANPA CISD');return ch}
  if(af.length-rc>12)fin('SAPU TANPA CISD');return ch}
 function preEval(){
  const C=cfg(),al=$('#alerts')&&$('#alerts').checked,now=Date.now(),on=!!(C.on&&al&&preOn());let dirty=false;
  if(!preOn())return;
  for(const k in RC){const e=RC[k];if(!e||e.err||!e.row||!e.c0)continue;const row=e.row,tf=e.tf,c0=e.c0;
-  if(now-e.at>Math.max(3e5,TFMS[tf]/3))continue;
+  if(!tfOn().includes(tf)||now-e.at>Math.max(3e5,TFMS[tf]/3))continue;
   if((typeof mkt==='function'?(mkt(row.sym)||{}).open:true)===false)continue;
   const c=c0.lv?c0.slice(0,-1):c0,px=c0.px;if(c.length<70)continue;
-  for(const key in PRS){const r=PRS[key];if(r.done||r.s!==row.sym||r.tf!==tf)continue;try{if(preStep(r,row,c,px,now,c0))dirty=true}catch(x){E(x)}}
-  if(!on||!tfOn().includes(tf))continue;let dq='';try{dq=feedWhy(row.sym,tf,c0,c,px,row.A)}catch(x){E(x)}if(dq)continue;
+  for(const key in PRS){const r=PRS[key];if(r.done||r.s!==row.sym||r.tf!==tf)continue;try{if(preStep(r,row,c,px,now))dirty=true}catch(x){E(x)}}
+  if(!on)continue;let dq='';try{dq=feedWhy(row.sym,tf,c0,c,px,row.A)}catch(x){E(x)}if(dq)continue;
   let vp;try{vp=vprofile(c,LB[tf]||120)}catch(x){E(x);continue}
-  try{if(preScanAll(row,c,px,tf,vp,now,c0))dirty=true}catch(x){E(x)}}
+  try{if(preScanAll(row,c,px,tf,vp,dq,now,C))dirty=true}catch(x){E(x)}}
  if(dirty){const lim=now-12096e5;for(const k in PRS)if(PRS[k].done&&PRS[k].te<lim)delete PRS[k];const ks=Object.keys(PRS);if(ks.length>300)ks.sort((p,q)=>PRS[p].t-PRS[q].t).slice(0,ks.length-300).forEach(k=>delete PRS[k]);ls('avPreS',JSON.stringify(PRS))}}
-/* anti-ketinggalan momentum: setup yang sudah SAPUAN/ARMED (atau WASPADA sangat dekat) dimuat ulang tiap ~10 dtk, tidak menunggu siklus normal */
-let PF=0;const PFT={};
-async function preFast(){if(PF||!preOn()||typeof load!=='function')return;const now=Date.now();
- const jobs=Object.values(PRS).filter(r=>!r.done&&(r.st>=1||(r.lv===1&&r.dd!=null&&r.dd<=1.2))&&now-(PFT[r.s+'|'+r.tf]||0)>=1e4).slice(0,3);if(!jobs.length)return;
- PF=1;try{for(const r of jobs){PFT[r.s+'|'+r.tf]=Date.now();const kk=r.s+'|'+r.tf,old=RC[kk];await load({s:r.s,t:r.tf,k:kk});if(RC[kk]&&RC[kk].err&&old&&!old.err)RC[kk]=old}evaluate();try{paint()}catch(e){}}catch(e){E(e)}finally{PF=0}}
 function prePaint(){try{if(!cfg().chart||!preOn()||typeof S==='undefined'||!S.candles||!window.__CY)return;const tf=($('#tf')||{}).value,sy=S.sym||S.cur||'';
  const rs=Object.values(PRS).filter(r=>!r.done&&r.s===sy&&r.tf===tf);if(!rs.length)return;
  const Y=window.__CY,y=p=>Y.mt+(Y.mx-p)/(Y.mx-Y.mn)*Y.ph,ok=p=>p!=null&&isFinite(p)&&p>=Y.mn&&p<=Y.mx,R=Y.R,cx=ctx;cx.save();cx.textBaseline='middle';cx.font='bold 10px system-ui,sans-serif';
- rs.forEach(r=>{if(!ok(r.P))return;const yy=y(r.P),yb=ok(r.P+(r.d<0?1:-1)*.5*r.a)?y(r.P+(r.d<0?1:-1)*.5*r.a):yy,col=dcol(r.d);
-  cx.fillStyle=r.d<0?'rgba(255,93,115,.10)':'rgba(45,212,167,.10)';cx.fillRect(Y.ml,Math.min(yy,yb),R-Y.ml,Math.abs(yb-yy));
-  cx.strokeStyle=col;cx.lineWidth=1.2;cx.setLineDash([8,4]);cx.beginPath();cx.moveTo(Y.ml,yy);cx.lineTo(R,yy);cx.stroke();cx.setLineDash([]);cx.lineWidth=1;
-  cx.fillStyle=col;cx.textAlign='right';cx.fillText(stName(r)+' '+dsd(r.d)+' · '+r.pool+' '+fx(r.P,sy),R-6,yy+(r.d<0?-8:9))});
+ rs.forEach(r=>{if(!ok(r.P))return;const yy=y(r.P),yb=ok(r.P+(r.d<0?1:-1)*.5*r.a)?y(r.P+(r.d<0?1:-1)*.5*r.a):yy;
+  cx.fillStyle='rgba(251,191,36,.08)';cx.fillRect(Y.ml,Math.min(yy,yb),R-Y.ml,Math.abs(yb-yy));
+  cx.strokeStyle='#fbbf24';cx.lineWidth=1.2;cx.setLineDash([8,4]);cx.beginPath();cx.moveTo(Y.ml,yy);cx.lineTo(R,yy);cx.stroke();cx.setLineDash([]);cx.lineWidth=1;
+  const tx=['WASPADA','SAPUAN','ARMED','CISD'][Math.min(r.st,3)]+' '+(r.d<0?'SELL':'BUY')+' · '+r.pool+' '+fx(r.P,sy);cx.fillStyle='#fbbf24';cx.textAlign='right';cx.fillText(tx,R-6,yy+(r.d<0?-8:9))});
  cx.restore()}catch(e){E(e)}}
 function prePanel(){const o=$('#avPreOut');if(!o)return;const w=$('#avPreOn');if(w&&!w.dataset.w){w.dataset.w='1';w.checked=preOn();w.onchange=e=>ls('avPreOn',e.target.checked?'1':'0')}
- const now=Date.now(),all=Object.values(PRS),act=all.filter(r=>!r.done).sort((p,q)=>(q.st-p.st)||(q.t-p.t)).slice(0,6),stt=preStat(),rd=preReady(),ST=['PANTAU','WASPADA','SAPUAN','ARMED','CISD'];
- const chips='<div class="eva-chips" role="group" aria-label="Kesiapan alert">'+rd.slice(0,6).map(x=>'<span class="eva-chip '+x.c+'" title="'+X(x.k+': '+x.v)+'"><i></i>'+X(x.t)+'</span>').join('')+'</div>';
- const warn=rd.filter(x=>x.c==='no');
- const cards=act.map(r=>{const ix=r.st>0?r.st+1:r.lv,col=dcol(r.d),left=Math.max(0,Math.round((r.ct+PBW*TFMS[r.tf]-now)/TFMS[r.tf]));
-  const dots=ST.map((n,i)=>'<i class="'+(i<=ix?'on':'')+'" title="'+n+'"></i>').join('');
-  return '<div class="avr eva-card" data-s="'+X(r.s)+'" data-tf="'+X(r.tf)+'" style="--c:'+col+';cursor:pointer"><div class="eva-h"><b>'+X(r.s)+'</b> <span class="eva-tf">'+X(r.tf)+'</span> <b style="color:'+col+'">'+(r.d<0?'🔴 SELL':'🟢 BUY')+'</b><span class="eva-st">'+stName(r)+'</span></div>'
-   +'<div class="eva-dots" aria-label="Tahap: '+stName(r)+'">'+dots+'</div>'
-   +'<div class="eva-m">'+X(r.pool)+' '+X(fx(r.P,r.s))+(r.dd!=null?' · jarak '+r.dd.toFixed(1)+' ATR':'')+' · '+r.fam+' bukti'+(r.st===0?' · sisa ±'+left+' candle':'')+' · bukan entry</div></div>'}).join('');
- o.innerHTML='<div class="hint" style="margin:6px 0"><b>Kesiapan alert &amp; pra-sapuan</b> (PANTAU → WASPADA → SAPUAN → ARMED → CISD) · aktif '+all.filter(r=>!r.done).length+'</div>'+chips
-  +(warn.length?'<div class="hint warn" style="margin:4px 0">⚠ '+warn.map(x=>X(x.k+': '+x.v)).join(' · ')+'</div>':'')
-  +'<div class="hint" style="margin:4px 0">Rekam jejak: '+X(stt.txt)+'</div>'+cards}
+ const act=Object.values(PRS).filter(r=>!r.done).sort((p,q)=>q.t-p.t).slice(0,6),stt=preStat(),NM=['WASPADA','SAPUAN','ARMED','CISD'];
+ o.innerHTML='<div class="hint" style="margin:6px 0"><b>Pra-sapuan (waspada sebelum harga mencapai kolam likuiditas)</b> · aktif '+Object.values(PRS).filter(r=>!r.done).length+'<br>Rekam jejak: '+X(stt.txt)+'</div>'
+  +act.map(r=>'<div class="avr" data-s="'+X(r.s)+'" data-tf="'+X(r.tf)+'" style="cursor:pointer"><b>'+X(r.s)+'</b> '+X(r.tf)+' <b style="color:#fbbf24">'+NM[Math.min(r.st,3)]+'</b> '+(r.d<0?'▼ SELL':'▲ BUY')+' · '+X(r.pool)+' '+X(fx(r.P,r.s))+' · '+r.fam+' bukti · bukan entry</div>').join('')}
 const _evPR=evaluate;evaluate=function(){_evPR.apply(this,arguments);try{preEval()}catch(e){E(e)}};
 const _paintPR=paint;paint=function(){_paintPR.apply(this,arguments);try{prePanel()}catch(e){E(e)}};
 const _drawPR=draw;draw=function(){_drawPR.apply(this,arguments);prePaint()};
-setInterval(preFast,5000);
-window.AVAPRE={scan:preScan,step:preStep,stat:preStat,body:preBody,PRS:()=>PRS,eval:preEval,fast:preFast,ready:preReady,sync:syncTxt};
+window.AVAPRE={scan:preScan,step:preStep,stat:preStat,body:preBody,PRS:()=>PRS,eval:preEval};
 window.CISD={detect:cisd,guide:(c,A,D)=>cisd(c.lv?c.slice(0,-1):c,A,D)};window.AVA={paintLive,digest,evOf,feedHealth,statusText,feedWhy,sim,dedupJ,credOf,evOf,evalCisd,evalLiq,CURA,cisd,expoWhy,htfGate,holdWhy,evalDir,text,run,CUR,RC,universe,evaluate};setInterval(run,15000);setTimeout(run,3500);
 })();
 </script>
@@ -9326,23 +9335,6 @@ button,select,input{transition:border-color .15s,background-color .15s,box-shado
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 @media print{#ppHealth,#tabs{display:none!important}}
 </style>
-<style id="eva10-ui">
-/* EVA10 · presentasi panel kesiapan alert dan pra-sapuan. Hanya tampilan; memakai variabel tema yang sudah ada. */
-.eva-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-.eva-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--line,#1f2a40);background:var(--panel,#0f1522);color:var(--tx,#e3e9f5);font:600 11px/1.2 system-ui,sans-serif;white-space:nowrap}
-.eva-chip i{width:7px;height:7px;border-radius:50%;background:var(--up,#2dd4a7);flex:none}
-.eva-chip.w i{background:var(--warn,#fbbf24)}.eva-chip.no{border-color:var(--dn,#ff5d73)}.eva-chip.no i{background:var(--dn,#ff5d73)}
-.eva-card{border:1px solid var(--line,#1f2a40);border-left:3px solid var(--c,#5b8cff);border-radius:10px;padding:8px 10px;margin:6px 0;background:var(--panel,#0f1522);transition:border-color .15s,transform .12s}
-.eva-card:active{transform:scale(.99)}
-.eva-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
-.eva-tf{opacity:.75;font-size:11px}
-.eva-st{margin-left:auto;font:700 10.5px/1 system-ui,sans-serif;letter-spacing:.4px;padding:4px 8px;border-radius:6px;background:var(--c,#5b8cff);color:#0b1020}
-.eva-dots{display:flex;gap:5px;margin:7px 0 4px}
-.eva-dots i{height:5px;flex:1;border-radius:3px;background:var(--line,#1f2a40)}
-.eva-dots i.on{background:var(--c,#5b8cff)}
-.eva-m{font-size:11.5px;color:var(--mut,#8493b0);font-variant-numeric:tabular-nums}
-@media (max-width:520px){.eva-chip{font-size:10.5px;padding:3px 8px}}
-</style>
 <script id="pro-polish-v1">
 /* Diagnostik integritas (baca-saja) + aksesibilitas label. Aman: semua dibungkus try/catch dan hanya MEMBACA keadaan aplikasi. */
 (function(){'use strict';if(window.__PPV1)return;window.__PPV1=1;
@@ -9358,9 +9350,8 @@ function stor(){var b=0,n=0;try{for(var i=0;i<localStorage.length;i++){var k=loc
 function check(){var E=window.__E||[],tot=E.reduce(function(a,x){return a+x.c},0),dup=dupIds(),st=stor(),hid=document.hidden,
  on=navigator.onLine!==false,mem=(performance&&performance.memory)?Math.round(performance.memory.usedJSHeapSize/1048576):null,
  req=['tabs','sym','tf','go'].filter(function(id){return !document.getElementById(id)}),
- rd=(window.AVAPRE&&window.AVAPRE.ready)?(function(){try{return window.AVAPRE.ready()}catch(e){return[]}})():[],
- lvl=(req.length||dup.length)?'e':(tot>0||!on||st.kb>3500||rd.some(function(x){return x.c==='no'}))?'w':'';
- return{E:E,tot:tot,dup:dup,st:st,on:on,mem:mem,req:req,lvl:lvl,meta:metas(),rd:rd}}
+ lvl=(req.length||dup.length)?'e':(tot>0||!on||st.kb>3500)?'w':'';
+ return{E:E,tot:tot,dup:dup,st:st,on:on,mem:mem,req:req,lvl:lvl,meta:metas()}}
 function badge(){var c=check(),b=$('#ppHealth');if(!b){b=document.createElement('button');b.id='ppHealth';b.type='button';b.setAttribute('aria-label','Kesehatan sistem');b.innerHTML='<i></i><span></span>';
  b.onclick=open;document.body.appendChild(b)}
  b.className=c.lvl;b.lastChild.textContent=c.lvl==='e'?'Periksa sistem':c.lvl==='w'?('Perhatian'+(c.tot?' · '+c.tot:'')):'Sistem sehat'}
@@ -9372,20 +9363,26 @@ function open(){var c=check(),d=$('#ppDlg');if(!d){d=document.createElement('dia
  +r('ID ganda di DOM',c.dup.length?esc(c.dup.slice(0,6).join(', ')):'tidak ada',c.dup.length?'no':'ok')
  +r('Galat tercatat sesi ini',c.tot?(c.tot+' kali / '+c.E.length+' jenis'):'0',c.tot?'w':'ok')
  +r('Jaringan browser',c.on?'online':'offline',c.on?'ok':'w')
- +c.rd.map(function(x){return r(esc(x.k),esc(x.v),x.c)}).join('')
  +r('Penyimpanan lokal',c.st.n+' kunci · ±'+c.st.kb+' KB',c.st.kb>3500?'w':'ok')
  +(c.mem!=null?r('Memori JS',c.mem+' MB',c.mem>350?'w':'ok'):'')
  +(c.E.length?'<div class="m"><b>Galat teratas</b><br>'+c.E.slice(0,6).map(function(x){return esc(x.m)+' ×'+x.c}).join('<br>')+'</div>':'')
  +'<div class="m">Panel ini hanya membaca keadaan aplikasi; tidak mengubah parameter, bukti forward-test, atau alert. Kondisi "offline" atau galat berulang berarti keputusan dari layar harus diverifikasi ulang di MT5.</div>'
  +'<button type="button" id="ppCp">Salin laporan</button></div>';
  d.querySelector('#ppX').onclick=function(){d.close()};
- d.querySelector('#ppCp').onclick=function(){var t=JSON.stringify({t:new Date().toISOString(),build:m,errors:c.E,dupIds:c.dup,storage:c.st,online:c.on,ready:c.rd},null,1);
+ d.querySelector('#ppCp').onclick=function(){var t=JSON.stringify({t:new Date().toISOString(),build:m,errors:c.E,dupIds:c.dup,storage:c.st,online:c.on},null,1);
   try{navigator.clipboard.writeText(t)}catch(e){}};
  try{d.showModal()}catch(e){d.setAttribute('open','')}}
 function tick(){try{labels();badge()}catch(e){err(e)}}
 setTimeout(tick,1500);setInterval(function(){if(!document.hidden)tick()},15000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)tick()});
 })();
+</script>
+<script id="eva9-tail">
+(function(){try{
+ var re=function(){try{window.__lvRedraw&&window.__lvRedraw();if(typeof draw==='function'&&document.querySelector('#cv')&&document.querySelector('#cv').getClientRects().length){setTimeout(function(){try{draw()}catch(e){}},60)}}catch(e){}};
+ document.addEventListener('visibilitychange',function(){if(!document.hidden)re()});
+ new MutationObserver(re).observe(document.body,{attributes:true,attributeFilter:['data-tab']});
+}catch(e){try{__elog(e)}catch(_){}}})();
 </script>
 </body>
 </html>
